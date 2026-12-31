@@ -1,68 +1,68 @@
-# Repo X-Ray — Architecture & Event Contract
+# Repo X-Ray — 架構與事件契約規格
 
-## Overview
+## 總覽
 
-Repo X-Ray is a single-POST, non-chatbox GitHub repository inspection agent built on Next.js App Router, TypeScript, `@ag-ui/core`, `@ag-ui/client`, CopilotKit v2 (headless), and Vercel AI SDK.
+Repo X-Ray 是一個採 Single-POST、非 Chatbox 設計的公開 GitHub Repo 體檢與 Onboarding Agent，使用 Next.js App Router、TypeScript、`@ag-ui/core`、`@ag-ui/client`、CopilotKit v2（headless）與 Vercel AI SDK 實作。
 
-- **Left Pane**: Repo URL input, Budget preset selector (`Quick 8` / `Standard 12` / `Deep 20`), Preset Replay picker, and 4 structured audit cards (`architecture`, `dependencies`, `docs_config`, `testing_ci`) with pinned-SHA GitHub file links.
-- **Right Pane (X-Ray Trace)**: Live `AgentSubscriber` timeline of steps, tool calls (`start` → `end` → `result`), verifier rejections, and budget progress bars.
+- **左欄（主畫面）**：Repo URL 輸入、Budget 檔位切換（`Quick 8` / `Standard 12` / `Deep 20`）、Preset Replay 選擇器，以及 4 張結構化體檢卡片（`architecture`、`dependencies`、`docs_config`、`testing_ci`），每條結論皆附鎖定 commit SHA 的 GitHub 檔案連結。
+- **右欄（X-Ray Trace）**：透過 `AgentSubscriber` 即時顯示各階段步驟、工具生命週期（`start` → `end` → `result`）、路徑驗證器攔截紀錄與 Budget 消耗進度條。
 
-## Verified Stack
+## 已驗證技術棧版本
 
-- `next@16.5.3`, `react@19.3.1`, `typescript@5.9`
-- `@ag-ui/core@1.0.9`, `@ag-ui/client@1.0.9`
-- `@copilotkit/react-core@1.93.2` (`/v2`, `/v2/headless`, `/v2/context`), `@copilotkit/runtime@1.93.2` (`/v2`)
-- `ai@7.1.23` (`@ai-sdk/anthropic`, `@ai-sdk/openai`, `@ai-sdk/google`), `zod@4.6.7`, `vitest@5.1.2`
+- `next@16.5.3`、`react@19.3.1`、`typescript@5.9`
+- `@ag-ui/core@1.0.9`、`@ag-ui/client@1.0.9`
+- `@copilotkit/react-core@1.93.2`（`/v2`、`/v2/headless`、`/v2/context`）、`@copilotkit/runtime@1.93.2`（`/v2`）
+- `ai@7.1.23`（`@ai-sdk/anthropic`、`@ai-sdk/openai`、`@ai-sdk/google`）、`zod@4.6.7`、`vitest@5.1.2`
 
-## Run State Machine (Single-POST V1)
+## 執行狀態機（Single-POST V1）
 
 ```text
 idle
-  -> scanning          (deterministic GitHub metadata + tree + README/manifest; 0 LLM tokens)
-  -> inspecting        (bounded tool-calling loop + parallel readFile + mechanical Path Verifier)
-  -> completed         (all 4 cards verified)
-   | budget_exhausted  (hard ceiling reached; 1 synthesis-only turn preserves verified evidence + gaps)
-   | cancelled         (user Stop -> stopAgent + POST /api/runs/[runId]/cancel)
-   | error             (event-level RUN_ERROR after HTTP 200)
+  -> scanning          （確定性抓取 repo metadata + tree + README/manifest；0 LLM token）
+  -> inspecting        （有界工具呼叫迴圈 + 並行 readFile + 機械 Path Verifier）
+  -> completed         （4 張體檢卡片皆通過驗證）
+   | budget_exhausted  （觸及硬上限；停用讀檔工具並執行 1 次純綜合回合，保留已驗證證據與 gaps）
+   | cancelled         （使用者點擊 Stop -> stopAgent + POST /api/runs/[runId]/cancel）
+   | error             （HTTP 200 串流後的事件層 RUN_ERROR）
 ```
 
-## AG-UI 1.0 Event Mapping
+## AG-UI 1.0 事件對照表
 
-| Domain Event | AG-UI `EventType` | Purpose |
+| 領域事件 | AG-UI `EventType` | 用途與語意 |
 |---|---|---|
-| Run start | `RUN_STARTED` | Start X-Ray run timer and bind active `runId` |
-| Phase boundary | `STEP_STARTED` / `STEP_FINISHED` | Mark `scan`, `inspect`, and `synthesize` phases |
-| Tool call start | `TOOL_CALL_START` + `TOOL_CALL_ARGS` | Open pending tool row in X-Ray (`streaming_args`) |
-| Tool args complete | `TOOL_CALL_END` | Transition tool row to `executing` (not completion) |
-| Tool result | `TOOL_CALL_RESULT` | Record summary, latency, truncation, or structured error |
-| Baseline / final sync | `STATE_SNAPSHOT` | Sync initial `InspectorState` after `scan` and at run end |
-| Card & budget updates | `STATE_DELTA` | RFC 6902 JSON Patch on `/cards/<dimension>` (post-verifier only) and `/budget` |
-| Telemetry & verifier | `CUSTOM` | `xray.step_metrics` and `xray.verifier_reject` payloads |
-| Run end | `RUN_FINISHED` | Finalize stream; terminal state lives in `state.phase` & `state.terminationReason` |
-| Stream error | `RUN_ERROR` | Report rate limits, invalid BYOK keys, aborts, or upstream errors |
+| 任務開始 | `RUN_STARTED` | 啟動 X-Ray 計時器並綁定目前作用中的 `runId` |
+| 階段邊界 | `STEP_STARTED` / `STEP_FINISHED` | 標記 `scan`、`inspect`、`synthesize` 三個階段 |
+| 工具呼叫開始 | `TOOL_CALL_START` + `TOOL_CALL_ARGS` | 於 X-Ray 新增執行列（`streaming_args`） |
+| 工具參數傳畢 | `TOOL_CALL_END` | 切換為 `executing`（僅代表參數收齊，非執行完成） |
+| 工具結果回傳 | `TOOL_CALL_RESULT` | 記錄摘要、耗時、是否截斷或結構化錯誤碼 |
+| 基準／最終狀態同步 | `STATE_SNAPSHOT` | 於 `scan` 完成與 Run 結束時同步完整 `InspectorState` |
+| 卡片與預算更新 | `STATE_DELTA` | 以 RFC 6902 JSON Patch 更新 `/cards/<dimension>`（僅限驗證通過後）與 `/budget` |
+| 遙測與驗證事件 | `CUSTOM` | 傳遞 `xray.step_metrics` 與 `xray.verifier_reject` payload |
+| 任務結束 | `RUN_FINISHED` | 關閉串流；最終狀態以 `state.phase` 與 `state.terminationReason` 為準 |
+| 串流層錯誤 | `RUN_ERROR` | 回報 GitHub rate limit、無效 BYOK key、主動中止或上游錯誤 |
 
-## Budget Presets & Hard Ceilings
+## Budget 檔位與後端硬上限
 
-| Preset | Max Files | Max Steps | Max Total Chars | Per-File Cap |
+| 檔位 | 最大讀檔數 | 最大步數 | 總字元上限 | 單檔截斷上限 |
 |---|---:|---:|---:|---:|
 | `quick` | 8 | 10 | 80,000 | 16,000 |
-| `standard` (default) | 12 | 14 | 120,000 | 16,000 |
+| `standard`（預設） | 12 | 14 | 120,000 | 16,000 |
 | `deep` | 20 | 20 | 180,000 | 16,000 |
 
-- Multiple `readFile` tool calls emitted in the same turn execute concurrently via `Promise.all` (still strictly enforcing `maxFiles` and `maxCharsTotal` in order).
-- `getRepoTree` indexes the entire repository tree once per run and does not count against `maxFiles`.
+- 若 LLM 同一回合發出多個 `readFile` 呼叫，後端會透過 `Promise.all` 並行抓取（同時依序嚴格計數 `maxFiles` 與 `maxCharsTotal`）。
+- `getRepoTree` 每次 Run 僅呼叫一次以建立完整目錄樹索引，不計入 `maxFiles` 額度。
 
-## Harness & Mechanical Path Verifier
+## Harness 護欄與機械路徑驗證器
 
-1. **Read-Only Tools**: `getRepoTree`, `readFile`, `listWorkflows`, `getRecentCommits`. Binary files and lockfiles are rejected with structured recoverable error codes.
-2. **Mechanical Path Verifier (`src/lib/agent/path-verifier.ts`)**:
-   - Every `EvidenceRef.path` in an `AuditCard` draft must exist in the pinned-SHA `AuthoritativePathSet`.
-   - `githubUrl` is generated deterministically on the server from `owner`, `name`, `commitSha`, and `path`.
-   - Invalid paths reject the card, emit `CUSTOM("xray.verifier_reject")`, and return a structured work order to the model for self-correction.
-3. **Stall Detection**: Two consecutive turns with zero new verified evidence or identical verifier defects terminate cleanly as `stalled`.
+1. **唯讀工具集**：僅開放 `getRepoTree`、`readFile`、`listWorkflows`、`getRecentCommits`。二進位檔與 lockfile 預設拒絕並回傳結構化可恢復錯誤碼。
+2. **機械路徑驗證器（`src/lib/agent/path-verifier.ts`）**：
+   - 每張 `AuditCard` 草稿中的所有 `EvidenceRef.path` 都必須存在於鎖定 `commitSha` 的 `AuthoritativePathSet`。
+   - `githubUrl` 由後端依據 `owner`、`name`、`commitSha` 與正規化 `path` 確定性組裝。
+   - 若偵測到不存在路徑，直接退回卡片、發出 `CUSTOM("xray.verifier_reject")`，並將結構化工單回傳給模型於下一輪修正。
+3. **停滯偵測（Stall Detection）**：連續 2 輪沒有新增任何有效證據，或重複出現相同驗證缺陷時，直接以 `stalled` 安全終止。
 
-## Security & Operational Boundaries
+## 安全與維運邊界
 
-- **BYOK Isolation**: Keys travel only in request headers (`X-BYOK-Provider`, `X-BYOK-Key`, optional `X-BYOK-Model`) and are never serialized into `agent.state`, AG-UI events, logs, or error strings.
-- **GitHub Rate Limit**: Optional server `GITHUB_READONLY_TOKEN` (fine-grained public-read PAT) raises unauthenticated 60 req/hr to 5,000 req/hr; SHA-keyed responses are immutable and cacheable.
-- **Cancel Seam**: Frontend triggers `copilotkit.stopAgent({ agent })` plus `POST /api/runs/[runId]/cancel`, backed by a pluggable `CancelStore` interface (`InMemoryCancelStore` in V1; Redis seam in V2).
+- **BYOK 金鑰隔離**：金鑰僅透過 HTTP header（`X-BYOK-Provider`、`X-BYOK-Key`、選填 `X-BYOK-Model`）傳送，絕不寫入 `agent.state`、AG-UI 事件、log 或錯誤訊息。
+- **GitHub API 速率限制**：未驗證呼叫每小時僅 60 次（Vercel 共用出口 IP 容易觸限）；支援伺服器端選配 `GITHUB_READONLY_TOKEN`（fine-grained public-read PAT，提升至 5,000 req/hr），並以不可變的 `owner/repo@commitSha:path` 快取回應。
+- **Cancel 介面擴充點**：前端點擊 Stop 會同時呼叫 `copilotkit.stopAgent({ agent })` 與 `POST /api/runs/[runId]/cancel`，後端以可抽換的 `CancelStore` 介面實作（V1 使用 `InMemoryCancelStore`，V2 可接 Redis 並搭配 Resumable SSE）。
