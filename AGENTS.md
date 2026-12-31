@@ -1,17 +1,25 @@
-<!-- BEGIN:nextjs-agent-rules -->
+# AGENTS.md
 
-## This is NOT the Next.js you know
+Project rules and engineering guardrails for `repo-xray`.
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+## Architecture & Boundaries
 
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+- **Single-POST AG-UI 1.0**: All live and replay runs flow through standard `@ag-ui/core` events (`RUN_STARTED`, `STEP_*`, `TOOL_CALL_*`, `STATE_SNAPSHOT`, `STATE_DELTA`, `CUSTOM`, `RUN_FINISHED`, `RUN_ERROR`). Keep frontend rendering driven by headless `@copilotkit/react-core/v2` state and `AgentSubscriber` — do not replace the two-pane workspace with a chatbox UI.
+- **Read-Only GitHub Access**: Tools under `src/lib/github/` must remain strictly read-only (`getRepoTree`, `readFile`, `listWorkflows`, `getRecentCommits`). Never add write permissions or execute untrusted repository code.
+- **Zero Hallucinated Path Gate**: No `AuditCard` may be emitted to client state without passing `verifyAuditCardDraft` in `src/lib/agent/path-verifier.ts`. GitHub permalinks must always be generated server-side from the pinned `commitSha`.
+- **Hard Server Budget Ceilings**: Budget presets (`quick: 8`, `standard: 12`, `deep: 20`) are clamped server-side (`MAX_FILES_HARD_CEILING = 20`, `MAX_CHARS_PER_FILE = 16_000`, `MAX_STEPS_HARD_CEILING = 20`). Reaching a ceiling must terminate cleanly as `budget_exhausted`, never `completed`.
+- **BYOK Secret Isolation**: User API keys travel only via request HTTP headers (`X-BYOK-Key`). Never store, log, or serialize keys into `agent.state`, AG-UI events, error messages, or replay fixtures.
+- **Untrusted Repo Content**: Wrap all content returned by `readFile` in explicit untrusted-data framing before passing it to the LLM.
 
-<!-- END:nextjs-agent-rules -->
+## Verification Before Done
 
-<!-- BEGIN:nextjs-agent-upgrade -->
+Run all four checks before committing or opening a PR:
 
-## Next.js upgrade reminders
+```bash
+pnpm typecheck && pnpm lint && pnpm test && pnpm build
+```
 
-Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+## Conventions
 
-<!-- END:nextjs-agent-upgrade -->
+- Runtime validation uses Zod (`safeParse`) at every API boundary.
+- Use Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`).
