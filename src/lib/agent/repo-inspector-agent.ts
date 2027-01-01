@@ -19,9 +19,14 @@ import { runInspectLoop } from "@/lib/agent/inspect-loop";
 import {
   createAiSdkStepModel,
   redactSecrets,
-  type ByokConfig,
+  type ByokHeaderConfig,
   type InspectStepModel,
 } from "@/lib/agent/llm-provider";
+import {
+  getModelCatalog,
+  resolveModelId,
+  type ModelCatalog,
+} from "@/lib/agent/model-catalog";
 import { runScanBootstrap } from "@/lib/agent/scan-bootstrap";
 import {
   createGitHubReadOnlyClient,
@@ -30,12 +35,13 @@ import {
 
 export interface RepoInspectorAgentOptions {
   agentId?: string;
-  byokConfig?: ByokConfig | null;
+  byokConfig?: ByokHeaderConfig | null;
   githubToken?: string | null;
   requestSignal?: AbortSignal;
   /** Optional dependency injection for unit/eval tests. */
   githubClient?: GitHubReadOnlyClient;
   stepModel?: InspectStepModel;
+  modelCatalog?: ModelCatalog;
   cancelStore?: CancelStore;
 }
 
@@ -167,21 +173,47 @@ export class RepoInspectorAgent extends AbstractAgent {
           return;
         }
 
-        const stepModel =
-          this.options.stepModel ??
-          (this.options.byokConfig
-            ? createAiSdkStepModel(this.options.byokConfig)
-            : null);
+        let stepModel = this.options.stepModel ?? null;
 
         if (!stepModel) {
-          emit({
-            type: EventType.RUN_ERROR,
-            code: "MISSING_BYOK_KEY",
-            message:
-              "BYOK provider and API key headers (X-BYOK-Provider, X-BYOK-Key) are required for live inspection.",
+          if (!this.options.byokConfig) {
+            emit({
+              type: EventType.RUN_ERROR,
+              code: "MISSING_BYOK_KEY",
+              message:
+                "BYOK provider and API key headers (X-BYOK-Provider, X-BYOK-Key) are required for live inspection.",
+            });
+            subscriber.complete();
+            return;
+          }
+
+          const catalog =
+            this.options.modelCatalog ?? (await getModelCatalog());
+          const resolvedModel = resolveModelId({
+            provider: this.options.byokConfig.provider,
+            explicitModel: this.options.byokConfig.model,
+            catalog,
           });
-          subscriber.complete();
-          return;
+
+          if (!resolvedModel) {
+            emit({
+              type: EventType.RUN_ERROR,
+              code: "MISSING_BYOK_MODEL",
+              message:
+                "Could not resolve a default model from live catalog. Pass X-BYOK-Model header explicitly.",
+            });
+            subscriber.complete();
+            return;
+          }
+
+          stepModel = createAiSdkStepModel(
+            {
+              provider: this.options.byokConfig.provider,
+              apiKey: this.options.byokConfig.apiKey,
+              model: resolvedModel,
+            },
+            catalog
+          );
         }
 
         const githubClient =

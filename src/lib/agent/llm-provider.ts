@@ -8,81 +8,23 @@ import {
   ByokProviderSchema,
   type ByokProvider,
 } from "@/lib/contracts";
+import {
+  calculateCostFromCatalog,
+  createUnavailableCatalog,
+  type ModelCatalog,
+} from "@/lib/agent/model-catalog";
 
-export interface ByokConfig {
+export interface ByokHeaderConfig {
+  provider: ByokProvider;
+  apiKey: string;
+  /** Optional explicit model from X-BYOK-Model; resolved dynamically via catalog if omitted. */
+  model?: string;
+}
+
+export interface ResolvedByokConfig {
   provider: ByokProvider;
   apiKey: string;
   model: string;
-}
-
-export const FALLBACK_BYOK_MODELS: Record<ByokProvider, string> = {
-  anthropic: "claude-sonnet-5-6",
-  openai: "gpt-6.1-terra",
-  google: "gemini-4-hydrogen",
-};
-
-const PROVIDER_DEFAULT_MODEL_ENV: Record<ByokProvider, string> = {
-  anthropic: "DEFAULT_ANTHROPIC_MODEL",
-  openai: "DEFAULT_OPENAI_MODEL",
-  google: "DEFAULT_GOOGLE_MODEL",
-};
-
-export function getDefaultModelForProvider(
-  provider: ByokProvider,
-  env: Record<string, string | undefined> = process.env
-): string {
-  const envKey = PROVIDER_DEFAULT_MODEL_ENV[provider];
-  const configured = env[envKey]?.trim();
-  return configured || FALLBACK_BYOK_MODELS[provider];
-}
-
-/**
- * Optional reference USD pricing per 1M tokens matched by model prefix (verified 2027-01).
- * Unknown/newer model IDs intentionally return null instead of guessing.
- */
-const MODEL_PREFIX_PRICING: ReadonlyArray<{
-  prefix: string;
-  inputPerMillion: number;
-  outputPerMillion: number;
-}> = [
-  // Anthropic (Claude 5 series)
-  { prefix: "claude-fable-5-2", inputPerMillion: 8.0, outputPerMillion: 40.0 },
-  { prefix: "claude-opus-5-6", inputPerMillion: 4.0, outputPerMillion: 20.0 },
-  { prefix: "claude-sonnet-5-6", inputPerMillion: 2.0, outputPerMillion: 10.0 },
-  { prefix: "claude-haiku-5-5", inputPerMillion: 0.1, outputPerMillion: 0.5 },
-  // OpenAI (GPT-6 series)
-  { prefix: "gpt-6.3-astra", inputPerMillion: 8.0, outputPerMillion: 40.0 },
-  { prefix: "gpt-6.2-sol", inputPerMillion: 2.0, outputPerMillion: 10.0 },
-  { prefix: "gpt-6.1-terra", inputPerMillion: 1.0, outputPerMillion: 5.0 },
-  { prefix: "gpt-6-luna", inputPerMillion: 0.1, outputPerMillion: 0.5 },
-  // Google (Gemini 4 & 3.x series)
-  { prefix: "gemini-4-carbon", inputPerMillion: 4.0, outputPerMillion: 20.0 },
-  { prefix: "gemini-4-argon", inputPerMillion: 4.0, outputPerMillion: 20.0 },
-  { prefix: "gemini-4-neon", inputPerMillion: 3.0, outputPerMillion: 15.0 },
-  { prefix: "gemini-4-hydrogen", inputPerMillion: 1.5, outputPerMillion: 7.5 },
-  { prefix: "gemini-3.8-flash", inputPerMillion: 1.5, outputPerMillion: 7.5 },
-  { prefix: "gemini-3.6-flash", inputPerMillion: 1.5, outputPerMillion: 7.5 },
-  { prefix: "gemini-3.5-flash-lite", inputPerMillion: 0.3, outputPerMillion: 2.5 },
-  { prefix: "gemini-3.1-pro-preview", inputPerMillion: 2.0, outputPerMillion: 12.0 },
-];
-
-export function estimateStepCostUsd(
-  model: string,
-  inputTokens: number,
-  outputTokens: number
-): number | null {
-  const normalized = model.trim().toLowerCase();
-  const match = MODEL_PREFIX_PRICING.find((entry) =>
-    normalized.startsWith(entry.prefix)
-  );
-  if (!match) {
-    return null;
-  }
-  return (
-    (inputTokens * match.inputPerMillion +
-      outputTokens * match.outputPerMillion) /
-    1_000_000
-  );
 }
 
 /**
@@ -90,9 +32,8 @@ export function estimateStepCostUsd(
  * Never reads or writes credentials in agent.state, RunAgentInput, or logs.
  */
 export function extractByokConfigFromHeaders(
-  headers: Headers,
-  env: Record<string, string | undefined> = process.env
-): ByokConfig | null {
+  headers: Headers
+): ByokHeaderConfig | null {
   const rawProvider = headers.get("x-byok-provider")?.trim().toLowerCase();
   const apiKey = headers.get("x-byok-key")?.trim();
   const rawModel = headers.get("x-byok-model")?.trim();
@@ -109,7 +50,7 @@ export function extractByokConfigFromHeaders(
   return {
     provider: parsedProvider.data,
     apiKey,
-    model: rawModel || getDefaultModelForProvider(parsedProvider.data, env),
+    model: rawModel || undefined,
   };
 }
 
@@ -170,7 +111,7 @@ const GetRecentCommitsInputSchema = z.object({
     .describe("Number of recent commits to fetch (max 10)."),
 });
 
-function buildLanguageModel(config: ByokConfig): LanguageModel {
+function buildLanguageModel(config: ResolvedByokConfig): LanguageModel {
   switch (config.provider) {
     case "anthropic": {
       const anthropic = createAnthropic({ apiKey: config.apiKey });
@@ -187,7 +128,10 @@ function buildLanguageModel(config: ByokConfig): LanguageModel {
   }
 }
 
-export function createAiSdkStepModel(config: ByokConfig): InspectStepModel {
+export function createAiSdkStepModel(
+  config: ResolvedByokConfig,
+  catalog: ModelCatalog = createUnavailableCatalog()
+): InspectStepModel {
   const model = buildLanguageModel(config);
 
   const readTools = {
@@ -230,6 +174,8 @@ export function createAiSdkStepModel(config: ByokConfig): InspectStepModel {
 
       const inputTokens = result.usage.inputTokens ?? 0;
       const outputTokens = result.usage.outputTokens ?? 0;
+      // Prefer exact model snapshot reported by the upstream provider response
+      const actualModelId = result.response?.modelId?.trim() || config.model;
 
       const toolCalls: AgentToolCallRequest[] = [];
       for (const tc of result.toolCalls) {
@@ -248,13 +194,15 @@ export function createAiSdkStepModel(config: ByokConfig): InspectStepModel {
       }
 
       return {
-        modelId: `${config.provider}/${config.model}`,
+        modelId: `${config.provider}/${actualModelId}`,
         toolCalls,
         text: result.text,
         inputTokens,
         outputTokens,
-        estimatedCostUsd: estimateStepCostUsd(
-          config.model,
+        estimatedCostUsd: calculateCostFromCatalog(
+          catalog,
+          config.provider,
+          actualModelId,
           inputTokens,
           outputTokens
         ),
