@@ -12,8 +12,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@ag-ui/client": "^1.0.9",
-    "@ag-ui/core": "^1.0.9",
+    "@ag-ui/client": "1.0.5",
+    "@ag-ui/core": "1.0.5",
     "@ai-sdk/anthropic": "^4.0.129",
     "@ai-sdk/google": "^4.0.150",
     "@ai-sdk/openai": "^4.0.145",
@@ -23,8 +23,8 @@
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "rxjs": "^7.8.2",
-    "zod": "^4.6.7"
+    "rxjs": "7.8.1",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

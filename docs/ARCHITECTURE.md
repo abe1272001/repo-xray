@@ -10,9 +10,9 @@ Repo X-Ray 是一個採 Single-POST、非 Chatbox 設計的公開 GitHub Repo �
 ## 已驗證技術棧版本
 
 - `next@16.5.3`、`react@19.3.1`、`typescript@5.9`
-- `@ag-ui/core@1.0.9`、`@ag-ui/client@1.0.9`
+- `@ag-ui/core@1.0.5`、`@ag-ui/client@1.0.5`
 - `@copilotkit/react-core@1.93.2`（`/v2`、`/v2/headless`、`/v2/context`）、`@copilotkit/runtime@1.93.2`（`/v2`）
-- `ai@7.1.23`（`@ai-sdk/anthropic`、`@ai-sdk/openai`、`@ai-sdk/google`）、`zod@4.6.7`、`vitest@5.1.2`
+- `ai@7.1.23`（`@ai-sdk/anthropic`、`@ai-sdk/openai`、`@ai-sdk/google`）、`zod@3.25.76`、`vitest@5.1.2`
 
 ## 執行狀態機（Single-POST V1）
 

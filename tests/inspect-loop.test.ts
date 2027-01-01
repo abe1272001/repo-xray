@@ -1,0 +1,400 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createInitialBudget,
+  type AuditCard,
+  type RepoIdentity,
+  type XRayVerifierRejectPayload,
+} from "@/lib/contracts";
+import { runInspectLoop } from "@/lib/agent/inspect-loop";
+import type {
+  InspectStepModel,
+  InspectStepResponse,
+} from "@/lib/agent/llm-provider";
+import {
+  frameUntrustedRepoFile,
+  type GitHubReadOnlyClient,
+  type RepoTreeResult,
+} from "@/lib/github/client";
+
+const sampleRepo: RepoIdentity = {
+  owner: "abe1272001",
+  name: "abe.dev",
+  defaultBranch: "main",
+  commitSha: "a84c91f1234",
+  htmlUrl: "https://github.com/abe1272001/abe.dev",
+  description: "Personal site",
+  primaryLanguage: "Astro",
+  totalTreeEntries: 6,
+};
+
+function makeTree(): RepoTreeResult {
+  const paths = [
+    "README.md",
+    "package.json",
+    "astro.config.mjs",
+    "tsconfig.json",
+    "src/content/config.ts",
+    ".github/workflows/deploy.yml",
+  ];
+  return {
+    commitSha: sampleRepo.commitSha,
+    totalEntries: paths.length,
+    truncatedByGitHub: false,
+    authoritativePaths: new Set(paths),
+    llmTreePreview: paths,
+  };
+}
+
+function makeMockGitHubClient(
+  files: Record<string, string> = {}
+): GitHubReadOnlyClient {
+  return {
+    async getRepoMeta() {
+      return { ok: true, data: sampleRepo };
+    },
+    async getRepoTree() {
+      return { ok: true, data: makeTree() };
+    },
+    async readFile({ path, authoritativePaths }) {
+      if (!authoritativePaths.has(path)) {
+        return {
+          ok: false,
+          code: "PATH_NOT_IN_TREE",
+          message: `Missing ${path}`,
+          retryable: false,
+        };
+      }
+      const rawContent = files[path] ?? `content of ${path}`;
+      return {
+        ok: true,
+        data: {
+          path,
+          rawContent,
+          framedContent: frameUntrustedRepoFile(path, rawContent, false),
+          originalChars: rawContent.length,
+          returnedChars: rawContent.length,
+          truncated: false,
+          fromCache: false,
+        },
+      };
+    },
+    async listWorkflows() {
+      return {
+        ok: true,
+        data: [
+          {
+            name: "Deploy",
+            path: ".github/workflows/deploy.yml",
+            state: "active",
+          },
+        ],
+      };
+    },
+    async getRecentCommits() {
+      return {
+        ok: true,
+        data: [
+          {
+            sha: "a84c91f",
+            date: "2027-01-01T00:00:00Z",
+            author: "abe1272001",
+            message: "feat: publish post",
+          },
+        ],
+      };
+    },
+  };
+}
+
+function makeScriptedModel(
+  steps: Array<
+    (params: { allowReadTools: boolean; stepIdx: number }) => InspectStepResponse
+  >
+): InspectStepModel {
+  let idx = 0;
+  return {
+    modelId: "mock/test-model",
+    async invokeStep({ allowReadTools }) {
+      const fn = steps[idx];
+      const current = idx;
+      idx += 1;
+      if (!fn) {
+        return {
+          modelId: "mock/test-model",
+          toolCalls: [],
+          text: "",
+          inputTokens: 100,
+          outputTokens: 20,
+          estimatedCostUsd: 0.0001,
+        };
+      }
+      return fn({ allowReadTools, stepIdx: current });
+    },
+  };
+}
+
+describe("runInspectLoop", () => {
+  it("runs concurrent readFile calls, catches hallucinated path via verifier, recovers, and completes all 4 cards", async () => {
+    const rejects: XRayVerifierRejectPayload[] = [];
+    const verifiedCards: AuditCard[] = [];
+
+    const model = makeScriptedModel([
+      // Step 1: batch 2 concurrent readFile calls + listWorkflows
+      () => ({
+        modelId: "mock/test-model",
+        text: "",
+        inputTokens: 1000,
+        outputTokens: 150,
+        estimatedCostUsd: 0.002,
+        toolCalls: [
+          { toolCallId: "tc-1", toolName: "readFile", input: { path: "astro.config.mjs" } },
+          { toolCallId: "tc-2", toolName: "readFile", input: { path: "src/content/config.ts" } },
+          { toolCallId: "tc-3", toolName: "listWorkflows", input: {} },
+        ],
+      }),
+      // Step 2: submit architecture with hallucinated path src/content.config.ts -> must be rejected!
+      () => ({
+        modelId: "mock/test-model",
+        text: "",
+        inputTokens: 1200,
+        outputTokens: 200,
+        estimatedCostUsd: 0.0025,
+        toolCalls: [
+          {
+            toolCallId: "tc-4",
+            toolName: "submitAuditCard",
+            input: {
+              dimension: "architecture",
+              title: "Architecture & Entrypoints",
+              severity: "healthy",
+              headline: "Astro 5 static site",
+              findings: [
+                {
+                  claim: "Uses content schema",
+                  evidence: [{ path: "src/content.config.ts" }],
+                },
+              ],
+            },
+          },
+        ],
+      }),
+      // Step 3: model repairs hallucinated path and submits all 4 valid cards
+      () => ({
+        modelId: "mock/test-model",
+        text: "",
+        inputTokens: 1500,
+        outputTokens: 350,
+        estimatedCostUsd: 0.004,
+        toolCalls: [
+          {
+            toolCallId: "tc-5",
+            toolName: "submitAuditCard",
+            input: {
+              dimension: "architecture",
+              title: "Architecture & Entrypoints",
+              severity: "healthy",
+              headline: "Astro 5 static site",
+              findings: [
+                {
+                  claim: "Uses content schema",
+                  evidence: [{ path: "src/content/config.ts" }],
+                },
+              ],
+            },
+          },
+          {
+            toolCallId: "tc-6",
+            toolName: "submitAuditCard",
+            input: {
+              dimension: "dependencies",
+              title: "Dependencies & Tooling",
+              severity: "healthy",
+              headline: "pnpm + Astro",
+              findings: [
+                { claim: "Scripts defined in package.json", evidence: [{ path: "package.json" }] },
+              ],
+            },
+          },
+          {
+            toolCallId: "tc-7",
+            toolName: "submitAuditCard",
+            input: {
+              dimension: "docs_config",
+              title: "Docs & Config",
+              severity: "healthy",
+              headline: "Clear README",
+              findings: [
+                { claim: "README documents dev flow", evidence: [{ path: "README.md" }] },
+              ],
+            },
+          },
+          {
+            toolCallId: "tc-8",
+            toolName: "submitAuditCard",
+            input: {
+              dimension: "testing_ci",
+              title: "Testing & CI",
+              severity: "watch",
+              headline: "Deploy CI only",
+              findings: [
+                {
+                  claim: "Deploy workflow present",
+                  evidence: [{ path: ".github/workflows/deploy.yml" }],
+                },
+              ],
+              gaps: ["No unit tests configured"],
+            },
+          },
+        ],
+      }),
+    ]);
+
+    const initialBudget = { ...createInitialBudget("standard"), filesRead: 2 };
+    const result = await runInspectLoop({
+      repo: sampleRepo,
+      tree: makeTree(),
+      seedFiles: [],
+      readFiles: new Set(["README.md", "package.json"]),
+      initialBudget,
+      githubClient: makeMockGitHubClient(),
+      model,
+      observer: {
+        onToolCallStart: vi.fn(),
+        onToolCallResult: vi.fn(),
+        onStepMetrics: vi.fn(),
+        onVerifierReject: (p) => rejects.push(p),
+        onCardVerified: (c) => verifiedCards.push(c),
+        onBudgetUpdate: vi.fn(),
+        onEnterSynthesize: vi.fn(),
+      },
+    });
+
+    expect(result.phase).toBe("completed");
+    expect(result.terminationReason).toBe("completed");
+    expect(result.budget.filesRead).toBe(4);
+    expect(result.budget.verifierRejections).toBe(1);
+    expect(rejects).toHaveLength(1);
+    expect(rejects[0]?.invalidPaths).toEqual(["src/content.config.ts"]);
+    expect(verifiedCards).toHaveLength(4);
+    expect(result.cards.architecture?.findings[0]?.evidence[0]?.githubUrl).toBe(
+      "https://github.com/abe1272001/abe.dev/blob/a84c91f1234/src/content/config.ts"
+    );
+  });
+
+  it("enforces maxFiles ceiling cleanly and runs 1 synthesis-only pass ending in budget_exhausted", async () => {
+    let enteredSynthesize = false;
+    let sawReadDisabledInSynth = false;
+
+    const model = makeScriptedModel([
+      // Step 1: requests 3 files when only 1 file slot remains (2/3 already used)
+      () => ({
+        modelId: "mock/test-model",
+        text: "",
+        inputTokens: 500,
+        outputTokens: 100,
+        estimatedCostUsd: 0.001,
+        toolCalls: [
+          { toolCallId: "b-1", toolName: "readFile", input: { path: "astro.config.mjs" } },
+          { toolCallId: "b-2", toolName: "readFile", input: { path: "tsconfig.json" } },
+          { toolCallId: "b-3", toolName: "readFile", input: { path: "src/content/config.ts" } },
+        ],
+      }),
+      // Synthesis turn: allowReadTools must be false!
+      ({ allowReadTools }) => {
+        sawReadDisabledInSynth = !allowReadTools;
+        return {
+          modelId: "mock/test-model",
+          text: "",
+          inputTokens: 600,
+          outputTokens: 180,
+          estimatedCostUsd: 0.0015,
+          toolCalls: [
+            {
+              toolCallId: "b-4",
+              toolName: "submitAuditCard",
+              input: {
+                dimension: "architecture",
+                title: "Architecture & Entrypoints",
+                status: "partial",
+                severity: "healthy",
+                headline: "Partial architecture from Astro config",
+                findings: [
+                  { claim: "Astro config present", evidence: [{ path: "astro.config.mjs" }] },
+                ],
+                gaps: ["Stopped at file budget cap"],
+              },
+            },
+          ],
+        };
+      },
+    ]);
+
+    const budget = { ...createInitialBudget("quick"), maxFiles: 3, filesRead: 2 };
+    const result = await runInspectLoop({
+      repo: sampleRepo,
+      tree: makeTree(),
+      seedFiles: [],
+      readFiles: new Set(["README.md", "package.json"]),
+      initialBudget: budget,
+      githubClient: makeMockGitHubClient(),
+      model,
+      observer: {
+        onToolCallStart: vi.fn(),
+        onToolCallResult: vi.fn(),
+        onStepMetrics: vi.fn(),
+        onVerifierReject: vi.fn(),
+        onCardVerified: vi.fn(),
+        onBudgetUpdate: vi.fn(),
+        onEnterSynthesize: () => {
+          enteredSynthesize = true;
+        },
+      },
+    });
+
+    expect(enteredSynthesize).toBe(true);
+    expect(sawReadDisabledInSynth).toBe(true);
+    expect(result.phase).toBe("budget_exhausted");
+    expect(result.terminationReason).toBe("budget_files_exhausted");
+    expect(result.budget.filesRead).toBe(3);
+    expect(result.cards.architecture?.status).toBe("partial");
+  });
+
+  it("halts early with stalled when the same verifier defect repeats twice consecutively", async () => {
+    const repeatedBadCall = (): InspectStepResponse => ({
+      modelId: "mock/test-model",
+      text: "",
+      inputTokens: 300,
+      outputTokens: 80,
+      estimatedCostUsd: 0.0005,
+      toolCalls: [
+        {
+          toolCallId: `stall-${Math.random()}`,
+          toolName: "submitAuditCard",
+          input: {
+            dimension: "architecture",
+            title: "Architecture",
+            severity: "healthy",
+            headline: "Repeated bad path",
+            findings: [{ claim: "Bad ref", evidence: [{ path: "src/fake.ts" }] }],
+          },
+        },
+      ],
+    });
+
+    const model = makeScriptedModel([repeatedBadCall, repeatedBadCall, repeatedBadCall]);
+    const result = await runInspectLoop({
+      repo: sampleRepo,
+      tree: makeTree(),
+      seedFiles: [],
+      readFiles: new Set(["README.md"]),
+      initialBudget: { ...createInitialBudget("standard"), filesRead: 1 },
+      githubClient: makeMockGitHubClient(),
+      model,
+    });
+
+    expect(result.phase).toBe("budget_exhausted");
+    expect(result.terminationReason).toBe("stalled");
+    expect(result.budget.stepsUsed).toBe(2);
+    expect(result.budget.verifierRejections).toBe(2);
+  });
+});

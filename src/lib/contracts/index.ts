@@ -89,7 +89,7 @@ export const RepoIdentitySchema = z.object({
   name: z.string().min(1),
   defaultBranch: z.string().min(1),
   commitSha: z.string().min(7),
-  htmlUrl: z.url(),
+  htmlUrl: z.string().url(),
   description: z.string().nullable(),
   primaryLanguage: z.string().nullable(),
   totalTreeEntries: z.number().int().nonnegative(),
@@ -103,7 +103,7 @@ export const EvidenceRefSchema = z.object({
   path: z.string().min(1),
   lineStart: z.number().int().positive().optional(),
   lineEnd: z.number().int().positive().optional(),
-  githubUrl: z.url(),
+  githubUrl: z.string().url(),
   verifiedBy: EvidenceProvenanceSchema,
 });
 export type EvidenceRef = z.infer<typeof EvidenceRefSchema>;
@@ -171,7 +171,12 @@ export const InspectorStateSchema = z.object({
   phase: RunPhaseSchema,
   runSeq: z.number().int().nonnegative(),
   repo: RepoIdentitySchema.nullable(),
-  cards: z.partialRecord(InspectionDimensionSchema, AuditCardSchema),
+  cards: z.object({
+    architecture: AuditCardSchema.optional(),
+    dependencies: AuditCardSchema.optional(),
+    docs_config: AuditCardSchema.optional(),
+    testing_ci: AuditCardSchema.optional(),
+  }),
   budget: BudgetStateSchema,
   terminationReason: TerminationReasonSchema.nullable(),
   errorMessage: z.string().nullable(),
