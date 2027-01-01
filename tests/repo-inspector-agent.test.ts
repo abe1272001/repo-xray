@@ -205,4 +205,30 @@ describe("RepoInspectorAgent AG-UI stream", () => {
     expect(last.message).not.toContain(secretByok);
     expect(last.message).not.toContain(secretGh);
   });
+
+  it("classifies provider 429 quota errors cleanly as QUOTA_EXCEEDED", async () => {
+    const stepModel: InspectStepModel = {
+      modelId: "google/gemini-4-neon",
+      async invokeStep() {
+        throw new Error(
+          "Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-4-neon"
+        );
+      },
+    };
+
+    const agent = new RepoInspectorAgent({
+      githubClient: makeFakeGitHub(),
+      stepModel,
+      cancelStore: new InMemoryCancelStore(),
+    });
+
+    const events = await firstValueFrom(agent.run(makeInput()).pipe(toArray()));
+    const last = events[events.length - 1] as BaseEvent & {
+      code?: string;
+      message?: string;
+    };
+    expect(last.type).toBe(EventType.RUN_ERROR);
+    expect(last.code).toBe("QUOTA_EXCEEDED");
+    expect(last.message).toContain("gemini-4-neon");
+  });
 });

@@ -55,6 +55,43 @@ function isAbortError(err: unknown): boolean {
   return false;
 }
 
+function classifyUpstreamError(
+  err: unknown,
+  secrets: Array<string | undefined>
+): { code: string; message: string } {
+  const raw = err instanceof Error ? err.message : "Unexpected agent error.";
+  const safe = redactSecrets(raw, secrets);
+
+  if (
+    /quota|rate.?limit|429|resource_exhausted|too many requests/i.test(safe)
+  ) {
+    const modelHint = safe.match(/model:\s*([A-Za-z0-9._-]+)/i)?.[1];
+    return {
+      code: "QUOTA_EXCEEDED",
+      message: modelHint
+        ? `Provider quota or rate limit exceeded for model "${modelHint}". Switch to a model with available quota (e.g. a Free Tier model) or check provider billing.`
+        : "Provider quota or rate limit exceeded. Switch models or check your API billing/rate limits.",
+    };
+  }
+
+  if (
+    /invalid.?api.?key|incorrect api key|authentication|unauthorized|401/i.test(
+      safe
+    )
+  ) {
+    return {
+      code: "INVALID_BYOK_KEY",
+      message:
+        "Provider rejected the API key (401/Unauthorized). Check your BYOK settings.",
+    };
+  }
+
+  return {
+    code: "UPSTREAM_ERROR",
+    message: safe.length > 360 ? `${safe.slice(0, 360)}...` : safe,
+  };
+}
+
 export class RepoInspectorAgent extends AbstractAgent {
   private readonly options: RepoInspectorAgentOptions;
   private activeAbortController: AbortController | null = null;
@@ -378,12 +415,11 @@ export class RepoInspectorAgent extends AbstractAgent {
             message: "Inspection run was cancelled.",
           });
         } else {
-          const rawMessage =
-            err instanceof Error ? err.message : "Unexpected agent error.";
+          const classified = classifyUpstreamError(err, secretsToRedact);
           emit({
             type: EventType.RUN_ERROR,
-            code: "UPSTREAM_ERROR",
-            message: redactSecrets(rawMessage, secretsToRedact),
+            code: classified.code,
+            message: classified.message,
           });
         }
         subscriber.complete();
