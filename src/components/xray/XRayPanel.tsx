@@ -2,8 +2,13 @@
 
 import { useState } from "react";
 import type { BaseEvent } from "@ag-ui/core";
+import { Activity, Clock, ShieldAlert } from "lucide-react";
 import type { BudgetState } from "@/lib/contracts";
 import type { TraceItem, TraceTone } from "@/lib/xray/event-reducer";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface XRayPanelProps {
   budget: BudgetState;
@@ -21,9 +26,9 @@ function toneBadgeClass(tone: TraceTone): string {
     case "success":
       return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
     case "primary":
-      return "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300";
+      return "border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-300";
     default:
-      return "border-zinc-300 bg-zinc-100 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400";
+      return "border-border bg-muted text-muted-foreground";
   }
 }
 
@@ -48,12 +53,12 @@ export function XRayPanel({
     Math.round((budget.charsRead / Math.max(1, budget.maxCharsTotal)) * 100)
   );
 
-  const filesBarColor =
+  const filesIndicatorClass =
     filesPct >= 100
-      ? "bg-rose-500"
+      ? "[&_[data-slot=progress-indicator]]:bg-rose-500"
       : filesPct >= 80
-        ? "bg-amber-500"
-        : "bg-sky-500";
+        ? "[&_[data-slot=progress-indicator]]:bg-amber-500"
+        : "[&_[data-slot=progress-indicator]]:bg-sky-500";
 
   const totalTokens = budget.inputTokens + budget.outputTokens;
   const costText =
@@ -62,131 +67,116 @@ export function XRayPanel({
       : `est. $${budget.estimatedCostUsd.toFixed(4)}`;
 
   return (
-    <div className="space-y-3 min-w-0">
+    <div className="min-w-0 space-y-3">
       {/* Harness Budget Panel */}
-      <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            X-Ray Harness Budget
-          </h2>
-          <span className="font-mono text-xs tabular-nums text-zinc-800 dark:text-zinc-200">
+      <Card className="gap-3 py-4">
+        <CardHeader className="flex-row items-center justify-between gap-2 space-y-0 px-4">
+          <CardTitle className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <Activity className="size-3.5" />
+            <span>X-Ray Harness Budget</span>
+          </CardTitle>
+          <span className="font-mono text-xs tabular-nums text-foreground">
             {totalTokens.toLocaleString()} tok · {costText}
           </span>
-        </div>
+        </CardHeader>
 
-        <div className="space-y-2.5 text-xs">
-          <div>
-            <div className="mb-1 flex justify-between font-mono">
-              <span className="text-zinc-500 dark:text-zinc-400">
+        <CardContent className="space-y-3 px-4 text-xs">
+          <div className="space-y-1.5">
+            <div className="flex justify-between font-mono">
+              <span className="text-muted-foreground">
                 Files Read ({budget.preset})
               </span>
-              <span className="tabular-nums text-zinc-800 dark:text-zinc-200">
+              <span className="tabular-nums text-foreground">
                 {budget.filesRead} / {budget.maxFiles}
               </span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full border border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950">
-              <div
-                className={`h-full transition-all duration-300 ${filesBarColor}`}
-                style={{ width: `${filesPct}%` }}
-              />
-            </div>
+            <Progress value={filesPct} className={`h-2 ${filesIndicatorClass}`} />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <div className="mb-1 flex justify-between font-mono">
-                <span className="text-zinc-500 dark:text-zinc-400">Steps</span>
-                <span className="tabular-nums text-zinc-800 dark:text-zinc-200">
+            <div className="space-y-1.5">
+              <div className="flex justify-between font-mono">
+                <span className="text-muted-foreground">Steps</span>
+                <span className="tabular-nums text-foreground">
                   {budget.stepsUsed} / {budget.maxSteps}
                 </span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full border border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950">
-                <div
-                  className="h-full bg-indigo-500 transition-all duration-300"
-                  style={{ width: `${stepsPct}%` }}
-                />
-              </div>
+              <Progress
+                value={stepsPct}
+                className="h-1.5 [&_[data-slot=progress-indicator]]:bg-indigo-500"
+              />
             </div>
 
-            <div>
-              <div className="mb-1 flex justify-between font-mono">
-                <span className="text-zinc-500 dark:text-zinc-400">Chars</span>
-                <span className="tabular-nums text-zinc-800 dark:text-zinc-200">
+            <div className="space-y-1.5">
+              <div className="flex justify-between font-mono">
+                <span className="text-muted-foreground">Chars</span>
+                <span className="tabular-nums text-foreground">
                   {Math.round(budget.charsRead / 1000)}k /{" "}
                   {Math.round(budget.maxCharsTotal / 1000)}k
                 </span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full border border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950">
-                <div
-                  className="h-full bg-teal-500 transition-all duration-300"
-                  style={{ width: `${charsPct}%` }}
-                />
-              </div>
+              <Progress
+                value={charsPct}
+                className="h-1.5 [&_[data-slot=progress-indicator]]:bg-teal-500"
+              />
             </div>
           </div>
 
-          <div className="flex items-center justify-between border-t border-zinc-200 pt-2.5 font-mono dark:border-zinc-800">
-            <span className="text-zinc-500 dark:text-zinc-400">
-              Path Verifier Rejects
+          <div className="flex items-center justify-between border-t border-border pt-2.5 font-mono">
+            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <ShieldAlert className="size-3.5" />
+              <span>Path Verifier Rejects</span>
             </span>
-            <span
-              className={`rounded border px-2 py-0.5 tabular-nums ${
+            <Badge
+              variant="outline"
+              className={`font-mono text-xs tabular-nums ${
                 budget.verifierRejections > 0
                   ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                  : "border-zinc-200 bg-zinc-50 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400"
+                  : "text-muted-foreground"
               }`}
             >
               {budget.verifierRejections > 0
                 ? `${budget.verifierRejections} caught & retried`
                 : "0 caught"}
-            </span>
+            </Badge>
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
       {/* Execution Trace Panel */}
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex items-center justify-between gap-2 border-b border-zinc-200 px-4 py-2.5 dark:border-zinc-800">
+      <Card className="gap-0 overflow-hidden py-0">
+        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
           <div className="flex items-center gap-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Execution Trace
             </h2>
-            <span className="font-mono text-xs tabular-nums text-zinc-500">
+            <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-muted-foreground">
+              <Clock className="size-3" />
               {elapsedSec}
             </span>
           </div>
 
-          <div className="flex items-center rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-950">
-            <button
-              type="button"
-              onClick={() => setViewMode("timeline")}
-              className={`cursor-pointer rounded px-2 py-0.5 font-medium transition ${
-                viewMode === "timeline"
-                  ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-100"
-                  : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
-              }`}
-            >
-              Timeline
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("raw")}
-              className={`cursor-pointer rounded px-2 py-0.5 font-medium transition ${
-                viewMode === "raw"
-                  ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-100"
-                  : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
-              }`}
-            >
-              AG-UI JSON ({rawEvents.length})
-            </button>
-          </div>
+          <Tabs
+            value={viewMode}
+            onValueChange={(v) => setViewMode(v as "timeline" | "raw")}
+          >
+            <TabsList className="h-7">
+              <TabsTrigger value="timeline" className="px-2 text-xs">
+                Timeline
+              </TabsTrigger>
+              <TabsTrigger value="raw" className="px-2 font-mono text-xs">
+                AG-UI ({rawEvents.length})
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
         </div>
 
         {viewMode === "timeline" ? (
-          <div className="max-h-[560px] divide-y divide-zinc-200 overflow-y-auto dark:divide-zinc-800">
+          <div className="max-h-[560px] divide-y divide-border overflow-y-auto">
             {traceItems.length === 0 ? (
-              <div className="p-4 font-mono text-xs text-zinc-500">
-                Click Inspect or a Preset Replay to stream AG-UI 1.0 events...
+              <div className="p-4 font-mono text-xs text-muted-foreground">
+                Run a Preset Replay or Live BYOK inspection to stream AG-UI 1.0
+                events...
               </div>
             ) : (
               traceItems.map((item) => (
@@ -196,29 +186,30 @@ export function XRayPanel({
                   className="px-4 py-2.5 text-xs"
                 >
                   <summary className="flex cursor-pointer list-none items-start gap-2">
-                    <span className="w-10 shrink-0 font-mono tabular-nums text-zinc-500">
+                    <span className="w-10 shrink-0 font-mono tabular-nums text-muted-foreground">
                       {item.tsOffsetSec.toFixed(1)}s
                     </span>
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`rounded border px-1.5 py-0.5 font-mono text-xs ${toneBadgeClass(item.tone)}`}
+                        <Badge
+                          variant="outline"
+                          className={`px-1.5 py-0 font-mono text-[11px] ${toneBadgeClass(item.tone)}`}
                         >
                           {item.kind}
-                        </span>
-                        <span className="break-all font-medium text-zinc-900 dark:text-zinc-100">
+                        </Badge>
+                        <span className="break-all font-medium text-foreground">
                           {item.title}
                         </span>
                       </div>
                       {item.subtitle && (
-                        <div className="break-words font-mono text-zinc-500 dark:text-zinc-400">
+                        <div className="break-words font-mono text-muted-foreground">
                           {item.subtitle}
                         </div>
                       )}
                     </div>
                   </summary>
                   {item.detail && (
-                    <pre className="mt-2 ml-12 overflow-x-auto whitespace-pre-wrap rounded-lg border border-zinc-200 bg-zinc-50 p-2 font-mono text-xs text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300">
+                    <pre className="mt-2 ml-12 overflow-x-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-2 font-mono text-xs text-foreground">
                       {item.detail}
                     </pre>
                   )}
@@ -227,14 +218,16 @@ export function XRayPanel({
             )}
           </div>
         ) : (
-          <div className="max-h-[560px] space-y-2 overflow-y-auto bg-zinc-50 p-3 font-mono text-xs dark:bg-zinc-950">
+          <div className="max-h-[560px] space-y-2 overflow-y-auto bg-muted/30 p-3 font-mono text-xs">
             {rawEvents.length === 0 ? (
-              <div className="text-zinc-500">No AG-UI events emitted yet.</div>
+              <div className="text-muted-foreground">
+                No AG-UI events emitted yet.
+              </div>
             ) : (
               rawEvents.map((ev, idx) => (
                 <pre
                   key={`raw-${idx}`}
-                  className="overflow-x-auto rounded-lg border border-zinc-200 bg-white p-2 text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                  className="overflow-x-auto rounded-lg border border-border bg-card p-2 text-card-foreground"
                 >
                   {JSON.stringify(ev, null, 2)}
                 </pre>
@@ -242,7 +235,7 @@ export function XRayPanel({
             )}
           </div>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

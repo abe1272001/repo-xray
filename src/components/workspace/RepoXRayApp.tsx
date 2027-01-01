@@ -5,6 +5,18 @@ import { EventType } from "@ag-ui/core";
 import { CopilotKitProvider } from "@copilotkit/react-core/v2";
 import { useAgent, useCopilotKit } from "@copilotkit/react-core/v2/headless";
 import {
+  ArrowRight,
+  GitBranch,
+  KeyRound,
+  Moon,
+  Play,
+  RotateCcw,
+  ScanSearch,
+  SlidersHorizontal,
+  Square,
+  Sun,
+} from "lucide-react";
+import {
   BUDGET_PRESETS,
   parseGitHubRepoUrl,
   type BudgetPreset,
@@ -17,6 +29,11 @@ import {
   type XRayStore,
 } from "@/lib/xray/event-reducer";
 import { AuditCardGrid } from "@/components/cards/AuditCardGrid";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   ByokModal,
   type ByokSettings,
@@ -38,6 +55,12 @@ const QUICK_LIVE_SAMPLES = [
   },
   { label: "vercel/next.js", url: "https://github.com/vercel/next.js" },
 ] as const;
+
+const SPEED_OPTIONS: ReadonlyArray<{ value: PlaybackSpeed; label: string }> = [
+  { value: 1, label: "1x" },
+  { value: 2, label: "2x" },
+  { value: 0, label: "Instant" },
+];
 
 type WorkspaceMode = "replay" | "live";
 
@@ -78,12 +101,21 @@ function WorkspaceInner({
   const [inputError, setInputError] = useState<string | null>(null);
 
   const [mobileTab, setMobileTab] = useState<"report" | "xray">("report");
+  const [isDark, setIsDark] = useState(true);
 
   const runSeqRef = useRef(0);
   const liveRunIdRef = useRef<string | null>(null);
   const replayTimersRef = useRef<number[]>([]);
   const replayClockRef = useRef<number | null>(null);
   const liveClockRef = useRef<number | null>(null);
+
+  const toggleTheme = useCallback(() => {
+    setIsDark((prev) => {
+      const next = !prev;
+      document.documentElement.classList.toggle("dark", next);
+      return next;
+    });
+  }, []);
 
   const clearReplayTimers = useCallback(() => {
     for (const id of replayTimersRef.current) {
@@ -324,294 +356,307 @@ function WorkspaceInner({
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 px-4 py-4 sm:px-6">
       {/* Top Workspace Control Bar */}
-      <header className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-        {/* Brand Row + Explicit Mode Switcher */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-600 font-mono text-xs font-bold text-white">
-              XR
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-                  Repo X-Ray
-                </h1>
-                <span className="rounded-full border border-zinc-200 px-2 py-0.5 font-mono text-xs text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-                  AG-UI 1.0 · Headless CopilotKit v2
-                </span>
+      <Card className="gap-0 py-0">
+        <CardContent className="space-y-3 p-4">
+          {/* Brand Row + Explicit Mode Switcher + Theme Toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sky-600 text-white">
+                <ScanSearch className="size-4" />
               </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Single-POST GitHub repo inspection with live X-Ray trace &amp;
-                Zero Hallucinated Path verification.
-              </p>
-            </div>
-          </div>
-
-          {/* Explicit Segmented Mode Switch */}
-          <div
-            role="tablist"
-            aria-label="Workspace mode"
-            className="inline-flex items-center rounded-xl border border-zinc-200 bg-zinc-100 p-1 text-xs dark:border-zinc-800 dark:bg-zinc-950"
-          >
-            <button
-              role="tab"
-              aria-selected={mode === "replay"}
-              type="button"
-              onClick={() => onModeChange("replay")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition ${
-                mode === "replay"
-                  ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-100"
-                  : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-              }`}
-            >
-              <span>Preset Replay</span>
-              <span className="font-mono text-xs text-zinc-400">Zero-Key</span>
-            </button>
-
-            <button
-              role="tab"
-              aria-selected={mode === "live"}
-              type="button"
-              onClick={() => onModeChange("live")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition ${
-                mode === "live"
-                  ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-100"
-                  : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-              }`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  liveStore.isRunning
-                    ? "animate-pulse bg-sky-500"
-                    : hasByokKey
-                      ? "bg-emerald-500"
-                      : "bg-zinc-400"
-                }`}
-              />
-              <span>Live BYOK</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Mode-Specific Controls */}
-        {mode === "replay" ? (
-          <div className="flex flex-col gap-2.5 border-t border-zinc-200 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800">
-            <div className="flex flex-wrap items-center gap-2">
-              {PRESET_REPLAYS.map((preset) => {
-                const active = selectedPresetId === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => playPresetFixture(preset, replaySpeed)}
-                    className={`cursor-pointer rounded-lg border px-3 py-1.5 font-mono text-xs transition ${
-                      active
-                        ? "border-sky-500 bg-sky-500/10 text-sky-700 dark:text-sky-300"
-                        : "border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400"
-                    }`}
-                  >
-                    {preset.label} · {preset.badge}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={replaySpeed}
-                onChange={(e) =>
-                  setReplaySpeed(Number(e.target.value) as PlaybackSpeed)
-                }
-                aria-label="Replay speed"
-                className="cursor-pointer rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
-              >
-                <option value={1}>Speed: 1x</option>
-                <option value={2}>Speed: 2x</option>
-                <option value={0}>Speed: Instant</option>
-              </select>
-
-              <button
-                type="button"
-                disabled={replayStore.isRunning}
-                onClick={() => playPresetFixture(selectedFixture, replaySpeed)}
-                className="cursor-pointer rounded-lg bg-sky-600 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Replay
-              </button>
-
-              <button
-                type="button"
-                disabled={!replayStore.isRunning}
-                onClick={stopReplay}
-                className="cursor-pointer rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300"
-              >
-                Stop
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onModeChange("live");
-                  if (!hasByokKey) onOpenByok();
-                }}
-                className="cursor-pointer rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
-              >
-                Try Live BYOK →
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-2.5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
-            {!hasByokKey ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-950">
-                <div className="space-y-0.5 text-xs">
-                  <div className="font-medium text-zinc-900 dark:text-zinc-100">
-                    Add your own LLM API key to inspect any public GitHub repo
-                    live
-                  </div>
-                  <p className="text-zinc-500 dark:text-zinc-400">
-                    Supports Anthropic, OpenAI, and Google Gemini (Free Tier
-                    available via Google AI Studio). Key stays in browser memory
-                    only.
-                  </p>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-sm font-semibold tracking-tight">
+                    Repo X-Ray
+                  </h1>
+                  <Badge variant="outline" className="font-mono text-[11px]">
+                    AG-UI 1.0 · Headless CopilotKit v2
+                  </Badge>
                 </div>
-                <button
-                  type="button"
-                  onClick={onOpenByok}
-                  className="cursor-pointer rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-emerald-500"
-                >
-                  Configure BYOK Key
-                </button>
+                <p className="text-xs text-muted-foreground">
+                  Single-POST GitHub repo inspection with live X-Ray trace &amp;
+                  Zero Hallucinated Path verification.
+                </p>
               </div>
-            ) : (
-              <>
-                <form
-                  onSubmit={handleLiveSubmit}
-                  className="flex flex-col gap-2 sm:flex-row"
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-1.5 focus-within:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-950">
-                    <span className="shrink-0 font-mono text-xs text-zinc-400">
-                      Repo
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Tabs
+                value={mode}
+                onValueChange={(v) => onModeChange(v as WorkspaceMode)}
+              >
+                <TabsList>
+                  <TabsTrigger value="replay" className="gap-1.5 text-xs">
+                    <span>Preset Replay</span>
+                    <span className="hidden font-mono text-[11px] text-muted-foreground sm:inline">
+                      Zero-Key
                     </span>
-                    <input
-                      type="text"
-                      value={liveRepoInput}
-                      onChange={(e) => {
-                        setLiveRepoInput(e.target.value);
-                        setInputError(null);
-                      }}
-                      placeholder="https://github.com/owner/repo or owner/repo"
-                      aria-label="GitHub repository URL"
-                      className="w-full min-w-0 bg-transparent font-mono text-xs text-zinc-900 outline-none dark:text-zinc-100"
+                  </TabsTrigger>
+                  <TabsTrigger value="live" className="gap-1.5 text-xs">
+                    <span
+                      className={`size-2 rounded-full ${
+                        liveStore.isRunning
+                          ? "animate-pulse bg-sky-500"
+                          : hasByokKey
+                            ? "bg-emerald-500"
+                            : "bg-muted-foreground/50"
+                      }`}
                     />
-                  </div>
+                    <span>Live BYOK</span>
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      value={budgetPreset}
-                      onChange={(e) =>
-                        setBudgetPreset(e.target.value as BudgetPreset)
-                      }
-                      aria-label="File budget preset"
-                      className="cursor-pointer rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
-                    >
-                      {Object.values(BUDGET_PRESETS).map((preset) => (
-                        <option key={preset.id} value={preset.id}>
-                          {preset.label}
-                        </option>
-                      ))}
-                    </select>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                onClick={toggleTheme}
+                aria-label="Toggle color theme"
+                title="Toggle light / dark theme"
+              >
+                {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+              </Button>
+            </div>
+          </div>
 
-                    <button
-                      type="submit"
-                      disabled={liveStore.isRunning}
-                      className="cursor-pointer rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {liveStore.isRunning ? "Inspecting..." : "Inspect Live"}
-                    </button>
-
-                    <button
+          {/* Mode-Specific Controls */}
+          {mode === "replay" ? (
+            <div className="flex flex-col gap-2.5 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                {PRESET_REPLAYS.map((preset) => {
+                  const active = selectedPresetId === preset.id;
+                  return (
+                    <Button
+                      key={preset.id}
                       type="button"
-                      onClick={stopLiveRun}
-                      disabled={!liveStore.isRunning}
-                      className="cursor-pointer rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300"
+                      size="sm"
+                      variant={active ? "secondary" : "outline"}
+                      onClick={() => playPresetFixture(preset, replaySpeed)}
+                      className={`font-mono text-xs ${
+                        active
+                          ? "border border-sky-500/50 bg-sky-500/10 text-sky-600 hover:bg-sky-500/15 dark:text-sky-300"
+                          : ""
+                      }`}
                     >
-                      Stop
-                    </button>
+                      {preset.label} · {preset.badge}
+                    </Button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Speed Segmented Control */}
+                <Tabs
+                  value={String(replaySpeed)}
+                  onValueChange={(v) =>
+                    setReplaySpeed(Number(v) as PlaybackSpeed)
+                  }
+                >
+                  <TabsList className="h-8">
+                    {SPEED_OPTIONS.map((opt) => (
+                      <TabsTrigger
+                        key={opt.value}
+                        value={String(opt.value)}
+                        className="px-2.5 font-mono text-xs"
+                      >
+                        {opt.label}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={replayStore.isRunning}
+                  onClick={() => playPresetFixture(selectedFixture, replaySpeed)}
+                >
+                  <RotateCcw className="size-3.5" />
+                  Replay
+                </Button>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!replayStore.isRunning}
+                  onClick={stopReplay}
+                >
+                  <Square className="size-3.5" />
+                  Stop
+                </Button>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    onModeChange("live");
+                    if (!hasByokKey) onOpenByok();
+                  }}
+                  className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                >
+                  Try Live BYOK
+                  <ArrowRight className="size-3.5" />
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2.5 border-t border-border pt-3">
+              {!hasByokKey ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-muted/30 p-3.5">
+                  <div className="space-y-0.5 text-xs">
+                    <div className="font-medium text-foreground">
+                      Add your own LLM API key to inspect any public GitHub repo
+                      live
+                    </div>
+                    <p className="text-muted-foreground">
+                      Supports Anthropic, OpenAI, and Google Gemini (Free Tier
+                      available via Google AI Studio). Key stays in browser
+                      memory only.
+                    </p>
                   </div>
-                </form>
-
-                {inputError && (
-                  <p className="font-mono text-xs text-rose-600 dark:text-rose-400">
-                    {inputError}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-zinc-500 dark:text-zinc-400">
-                      Fill URL:
-                    </span>
-                    {QUICK_LIVE_SAMPLES.map((sample) => (
-                      <button
-                        key={sample.label}
-                        type="button"
-                        onClick={() => {
-                          setLiveRepoInput(sample.url);
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={onOpenByok}
+                    className="bg-emerald-600 text-white hover:bg-emerald-500"
+                  >
+                    <KeyRound className="size-3.5" />
+                    Configure BYOK Key
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <form
+                    onSubmit={handleLiveSubmit}
+                    className="flex flex-col gap-2 lg:flex-row lg:items-center"
+                  >
+                    <div className="relative min-w-0 flex-1">
+                      <GitBranch className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        type="text"
+                        value={liveRepoInput}
+                        onChange={(e) => {
+                          setLiveRepoInput(e.target.value);
                           setInputError(null);
                         }}
-                        className="cursor-pointer rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-xs text-zinc-600 transition hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100"
-                      >
-                        {sample.label}
-                      </button>
-                    ))}
-                  </div>
+                        placeholder="https://github.com/owner/repo or owner/repo"
+                        aria-label="GitHub repository URL"
+                        className="h-8 pl-8 font-mono text-xs"
+                      />
+                    </div>
 
-                  <button
-                    type="button"
-                    onClick={onOpenByok}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 font-mono text-xs text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
-                  >
-                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                    <span>
-                      {byok.provider} / {byok.model || "auto"}
-                    </span>
-                    <span className="text-zinc-500 dark:text-zinc-400">
-                      · Edit
-                    </span>
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        )}
-      </header>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {/* Budget Preset Segmented Control */}
+                      <Tabs
+                        value={budgetPreset}
+                        onValueChange={(v) =>
+                          setBudgetPreset(v as BudgetPreset)
+                        }
+                      >
+                        <TabsList className="h-8">
+                          {Object.values(BUDGET_PRESETS).map((preset) => (
+                            <TabsTrigger
+                              key={preset.id}
+                              value={preset.id}
+                              className="px-2.5 font-mono text-xs"
+                            >
+                              {preset.id === "quick"
+                                ? "Quick · 8"
+                                : preset.id === "standard"
+                                  ? "Standard · 12"
+                                  : "Deep · 20"}
+                            </TabsTrigger>
+                          ))}
+                        </TabsList>
+                      </Tabs>
+
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={liveStore.isRunning}
+                        className="bg-emerald-600 text-white hover:bg-emerald-500"
+                      >
+                        <Play className="size-3.5" />
+                        {liveStore.isRunning ? "Inspecting..." : "Inspect Live"}
+                      </Button>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={stopLiveRun}
+                        disabled={!liveStore.isRunning}
+                      >
+                        <Square className="size-3.5" />
+                        Stop
+                      </Button>
+                    </div>
+                  </form>
+
+                  {inputError && (
+                    <p className="font-mono text-xs text-destructive">
+                      {inputError}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-muted-foreground">Fill URL:</span>
+                      {QUICK_LIVE_SAMPLES.map((sample) => (
+                        <Button
+                          key={sample.label}
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => {
+                            setLiveRepoInput(sample.url);
+                            setInputError(null);
+                          }}
+                          className="font-mono"
+                        >
+                          {sample.label}
+                        </Button>
+                      ))}
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={onOpenByok}
+                      className="border-emerald-500/40 bg-emerald-500/10 font-mono text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                    >
+                      <SlidersHorizontal className="size-3" />
+                      <span>
+                        {byok.provider} / {byok.model || "auto"}
+                      </span>
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Mobile Pane Tabs */}
-      <div className="flex overflow-hidden rounded-lg border border-zinc-200 bg-white text-xs lg:hidden dark:border-zinc-800 dark:bg-zinc-900">
-        <button
-          type="button"
-          onClick={() => setMobileTab("report")}
-          className={`flex-1 cursor-pointer py-2 font-medium ${
-            mobileTab === "report"
-              ? "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100"
-              : "text-zinc-500"
-          }`}
-        >
-          Audit Report (4 Cards)
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileTab("xray")}
-          className={`flex-1 cursor-pointer py-2 font-medium ${
-            mobileTab === "xray"
-              ? "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100"
-              : "text-zinc-500"
-          }`}
-        >
-          X-Ray Trace ({activeStore.traceItems.length})
-        </button>
-      </div>
+      <Tabs
+        value={mobileTab}
+        onValueChange={(v) => setMobileTab(v as "report" | "xray")}
+        className="lg:hidden"
+      >
+        <TabsList className="grid w-full grid-cols-2">
+          <TabsTrigger value="report" className="text-xs">
+            Audit Report (4 Cards)
+          </TabsTrigger>
+          <TabsTrigger value="xray" className="text-xs">
+            X-Ray Trace ({activeStore.traceItems.length})
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {/* Main 2-Pane Workspace */}
       <main className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
@@ -683,6 +728,7 @@ export function RepoXRayApp() {
       />
       {byokModalOpen && (
         <ByokModal
+          open={byokModalOpen}
           value={byok}
           onSave={(next) => {
             setByok(next);

@@ -1,8 +1,29 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { KeyRound, ShieldCheck, Sparkles } from "lucide-react";
 import type { ByokProvider } from "@/lib/contracts";
 import type { CatalogModel, ModelCatalog } from "@/lib/agent/model-catalog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export interface ByokSettings {
   provider: ByokProvider;
@@ -19,18 +40,21 @@ interface ByokModalProps {
   onClose: () => void;
 }
 
-const PROVIDER_LABELS: Record<ByokProvider, string> = {
-  anthropic: "Anthropic (Claude)",
-  openai: "OpenAI (GPT)",
-  google: "Google (Gemini)",
-};
+const AUTO_MODEL_SENTINEL = "__auto__";
+
+const PROVIDER_TABS: ReadonlyArray<{ id: ByokProvider; label: string }> = [
+  { id: "anthropic", label: "Anthropic" },
+  { id: "openai", label: "OpenAI" },
+  { id: "google", label: "Google Gemini" },
+];
 
 export function ByokModal({
+  open,
   value,
   onSave,
   onClear,
   onClose,
-}: Omit<ByokModalProps, "open">) {
+}: ByokModalProps) {
   const [draft, setDraft] = useState<ByokSettings>(value);
   const [catalogState, setCatalogState] = useState<{
     status: "loading" | "ready" | "error";
@@ -58,178 +82,204 @@ export function ByokModal({
 
   const catalog = catalogState.data;
   const loadingCatalog = catalogState.status === "loading";
-
   const providerModels: CatalogModel[] =
     catalog?.providers[draft.provider] ?? [];
 
-  const handleProviderChange = (provider: ByokProvider) => {
+  const selectValue =
+    !draft.model
+      ? AUTO_MODEL_SENTINEL
+      : providerModels.some((m) => m.id === draft.model)
+        ? draft.model
+        : AUTO_MODEL_SENTINEL;
+
+  const handleProviderChange = (provider: string) => {
     setDraft((prev) => ({
       ...prev,
-      provider,
+      provider: provider as ByokProvider,
       model: "",
     }));
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="byok-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
-    >
-      <div className="w-full max-w-lg space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2
-              id="byok-modal-title"
-              className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
-            >
-              BYOK Settings (Live Inspection)
-            </h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Kept in browser memory only. Sent via{" "}
-              <code className="font-mono">X-BYOK-Key</code> HTTP header, never
-              written to <code className="font-mono">agent.state</code> or logs.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="cursor-pointer rounded-lg border border-zinc-200 px-2.5 py-1 text-xs text-zinc-500 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100"
-          >
-            Close
-          </button>
-        </div>
+    <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <KeyRound className="size-4 text-emerald-500" />
+            <span>BYOK Settings</span>
+          </DialogTitle>
+          <DialogDescription className="text-xs leading-relaxed">
+            Your API key stays in browser memory only and travels via the{" "}
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
+              X-BYOK-Key
+            </code>{" "}
+            HTTP header — never written to{" "}
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
+              agent.state
+            </code>
+            , storage, or server logs.
+          </DialogDescription>
+        </DialogHeader>
 
-        <div className="space-y-3 text-xs">
-          <label className="block space-y-1">
-            <span className="font-medium text-zinc-700 dark:text-zinc-300">
-              LLM Provider
-            </span>
-            <select
+        <div className="space-y-4 py-1">
+          {/* Provider Segmented Tabs */}
+          <div className="space-y-1.5">
+            <Label className="text-xs">LLM Provider</Label>
+            <Tabs
               value={draft.provider}
-              onChange={(e) =>
-                handleProviderChange(e.target.value as ByokProvider)
-              }
-              className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+              onValueChange={handleProviderChange}
+              className="w-full"
             >
-              {(Object.keys(PROVIDER_LABELS) as ByokProvider[]).map((key) => (
-                <option key={key} value={key}>
-                  {PROVIDER_LABELS[key]}
-                </option>
-              ))}
-            </select>
-          </label>
+              <TabsList className="grid w-full grid-cols-3">
+                {PROVIDER_TABS.map((p) => (
+                  <TabsTrigger key={p.id} value={p.id} className="text-xs">
+                    {p.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
 
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                Model ID (Live from models.dev or custom)
-              </span>
-              <span className="font-mono text-xs text-zinc-500">
+          {/* Dynamic Model Select + Custom Override */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label className="text-xs">Model (Live via models.dev)</Label>
+              <Badge variant="secondary" className="font-mono text-[11px]">
+                <Sparkles className="size-3" />
                 {loadingCatalog
-                  ? "loading catalog..."
+                  ? "loading..."
                   : catalog?.source === "models.dev"
-                    ? `${providerModels.length} tool-calling models`
-                    : "catalog offline"}
-              </span>
+                    ? `${providerModels.length} tool models`
+                    : "offline"}
+              </Badge>
             </div>
 
             {providerModels.length > 0 && (
-              <select
-                value={
-                  providerModels.some((m) => m.id === draft.model)
-                    ? draft.model
-                    : ""
+              <Select
+                value={selectValue}
+                onValueChange={(val) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    model: val === AUTO_MODEL_SENTINEL ? "" : val,
+                  }))
                 }
-                onChange={(e) =>
-                  setDraft((prev) => ({ ...prev, model: e.target.value }))
-                }
-                className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
               >
-                <option value="">
-                  Auto-select latest general model ({providerModels[0]?.id})
-                </option>
-                {providerModels.map((m) => {
-                  const priceTag = m.pricing
-                    ? ` ($${m.pricing.inputPerMillion}/$${m.pricing.outputPerMillion} per 1M)`
-                    : "";
-                  return (
-                    <option key={m.id} value={m.id}>
-                      {m.id}
-                      {priceTag}
-                    </option>
-                  );
-                })}
-              </select>
+                <SelectTrigger className="w-full font-mono text-xs">
+                  <SelectValue placeholder="Auto-select latest general model" />
+                </SelectTrigger>
+                <SelectContent position="popper" className="max-h-72">
+                  <SelectItem
+                    value={AUTO_MODEL_SENTINEL}
+                    className="font-mono text-xs"
+                  >
+                    Auto-select latest general model ({providerModels[0]?.id})
+                  </SelectItem>
+                  {providerModels.map((m) => {
+                    const priceTag = m.pricing
+                      ? ` ($${m.pricing.inputPerMillion}/$${m.pricing.outputPerMillion} per 1M)`
+                      : "";
+                    return (
+                      <SelectItem
+                        key={m.id}
+                        value={m.id}
+                        className="font-mono text-xs"
+                      >
+                        {m.id}
+                        {priceTag}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
             )}
 
-            <input
+            <Input
               type="text"
               value={draft.model}
               onChange={(e) =>
                 setDraft((prev) => ({ ...prev, model: e.target.value }))
               }
               placeholder="Or type any custom Model ID (leave blank for auto)"
-              className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+              className="font-mono text-xs"
             />
           </div>
 
-          <label className="block space-y-1">
-            <span className="font-medium text-zinc-700 dark:text-zinc-300">
-              API Key (Required for live runs)
-            </span>
-            <input
+          {/* API Key */}
+          <div className="space-y-1.5">
+            <Label htmlFor="byok-api-key" className="text-xs">
+              API Key (Required for Live BYOK)
+            </Label>
+            <Input
+              id="byok-api-key"
               type="password"
               autoComplete="off"
               value={draft.apiKey}
               onChange={(e) =>
                 setDraft((prev) => ({ ...prev, apiKey: e.target.value }))
               }
-              placeholder="sk-... / AIza..."
-              className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+              placeholder={
+                draft.provider === "google"
+                  ? "AIza... (Google AI Studio)"
+                  : draft.provider === "anthropic"
+                    ? "sk-ant-..."
+                    : "sk-..."
+              }
+              className="font-mono text-xs"
             />
-          </label>
+          </div>
 
-          <label className="block space-y-1">
-            <span className="font-medium text-zinc-700 dark:text-zinc-300">
+          {/* Optional GitHub Read-Only Token */}
+          <div className="space-y-1.5">
+            <Label htmlFor="byok-gh-token" className="text-xs">
               Optional GitHub Read-Only Token (5,000 req/hr)
-            </span>
-            <input
+            </Label>
+            <Input
+              id="byok-gh-token"
               type="password"
               autoComplete="off"
               value={draft.githubToken}
               onChange={(e) =>
                 setDraft((prev) => ({ ...prev, githubToken: e.target.value }))
               }
-              placeholder="github_pat_... (optional)"
-              className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+              placeholder="github_pat_... (leave blank for 60 req/hr public API)"
+              className="font-mono text-xs"
             />
-          </label>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <ShieldCheck className="size-4 shrink-0 text-emerald-500" />
+            <span>
+              Refreshing this tab clears all keys immediately. Zero keys are
+              persisted.
+            </span>
+          </div>
         </div>
 
-        <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
-          <button
+        <DialogFooter className="flex-row items-center justify-between sm:justify-between">
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => {
               onClear();
               onClose();
             }}
-            className="cursor-pointer rounded-lg border border-zinc-200 px-3 py-1.5 text-xs text-zinc-600 hover:text-rose-600 dark:border-zinc-700 dark:text-zinc-400"
+            className="text-muted-foreground hover:text-destructive"
           >
             Clear Keys
-          </button>
-
+          </Button>
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={onClose}
-              className="cursor-pointer rounded-lg border border-zinc-200 px-3 py-1.5 text-xs text-zinc-600 dark:border-zinc-700 dark:text-zinc-400"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               onClick={() => {
                 onSave({
                   provider: draft.provider,
@@ -239,13 +289,12 @@ export function ByokModal({
                 });
                 onClose();
               }}
-              className="cursor-pointer rounded-lg bg-sky-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-sky-500"
             >
               Save in Memory
-            </button>
+            </Button>
           </div>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
