@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EventType, type BaseEvent } from "@ag-ui/core";
 import { CopilotKitProvider } from "@copilotkit/react-core/v2";
 import { useAgent, useCopilotKit } from "@copilotkit/react-core/v2/headless";
 import {
   ArrowRight,
+  BarChart3,
   GitBranch,
   KeyRound,
   Moon,
@@ -501,6 +503,13 @@ function WorkspaceInner({
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
+
+              <Button asChild variant="outline" size="sm" className="text-xs">
+                <Link href="/evals">
+                  <BarChart3 className="size-3.5" />
+                  Evals
+                </Link>
+              </Button>
 
               <Button
                 type="button"

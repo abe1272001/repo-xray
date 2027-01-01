@@ -59,6 +59,8 @@ const SYSTEM_PROMPT = [
   "- You may batch multiple readFile calls in a single turn; they run concurrently.",
   "- Copy file paths verbatim from the repository tree index. Never invent or guess paths.",
   "- Every finding must include at least one exact path in evidence[]. Do not generate GitHub URLs (the server builds them).",
+  "- Emit cards PROGRESSIVELY: as soon as you have solid evidence for any dimension (for example dependencies or docs_config from seed files), call submitAuditCard in the same turn alongside readFile calls for remaining dimensions instead of waiting until the very end.",
+  "- Keep every card concise and scannable: 1-sentence headline, 2–4 short findings (1–2 sentences each), and 1–3 strongest file citations per finding.",
   "- If something is missing (e.g. no tests/CI) or cannot be read due to budget limits, report it honestly in gaps[].",
   "- Stop calling read tools as soon as you have enough evidence to submit all 4 cards.",
 ].join("\n");
@@ -90,7 +92,7 @@ function buildInitialUserMessage(
 
   sections.push(
     "",
-    "Inspect key files to cover all 4 dimensions, then submit each dimension with submitAuditCard."
+    "Submit any dimension you can already verify from the seed files immediately via submitAuditCard, while batching readFile/listWorkflows calls for the remaining dimensions in parallel."
   );
 
   return sections.join("\n");

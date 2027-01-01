@@ -1,0 +1,59 @@
+{
+  "version": "1.0",
+  "cases": [
+    {
+      "id": "abe-dev",
+      "repoUrl": "https://github.com/abe1272001/abe.dev",
+      "label": "abe1272001/abe.dev",
+      "category": "Next.js Content Site",
+      "budgetPreset": "standard",
+      "expectedPhase": "completed",
+      "purpose": "Primary showcase repo (Next.js 16 + content-collections + .kb.json, no CI/tests) to verify honest gap reporting."
+    },
+    {
+      "id": "repo-xray",
+      "repoUrl": "https://github.com/abe1272001/repo-xray",
+      "label": "abe1272001/repo-xray",
+      "category": "Agent App (Self-Audit)",
+      "budgetPreset": "standard",
+      "expectedPhase": "completed",
+      "purpose": "Self-inspection verifying AG-UI 1.0 contracts, Vitest test detection, and Next.js API routes."
+    },
+    {
+      "id": "zod",
+      "repoUrl": "https://github.com/colinhacks/zod",
+      "label": "colinhacks/zod",
+      "category": "TypeScript Library",
+      "budgetPreset": "standard",
+      "expectedPhase": "completed",
+      "purpose": "Mature TypeScript library with CI workflows and test suites."
+    },
+    {
+      "id": "fastapi",
+      "repoUrl": "https://github.com/tiangolo/fastapi",
+      "label": "tiangolo/fastapi",
+      "category": "Python Framework",
+      "budgetPreset": "standard",
+      "expectedPhase": "completed",
+      "purpose": "Non-JS toolchain detection (pyproject.toml, pytest, GitHub Actions)."
+    },
+    {
+      "id": "shadcn-ui",
+      "repoUrl": "https://github.com/shadcn-ui/ui",
+      "label": "shadcn-ui/ui",
+      "category": "TypeScript Monorepo",
+      "budgetPreset": "standard",
+      "expectedPhase": "completed",
+      "purpose": "Mid-to-large pnpm/Turborepo workspace testing selective file sampling within 12-file budget."
+    },
+    {
+      "id": "nextjs-budget",
+      "repoUrl": "https://github.com/vercel/next.js",
+      "label": "vercel/next.js",
+      "category": "Oversized Monorepo",
+      "budgetPreset": "quick",
+      "expectedPhase": "budget_exhausted",
+      "purpose": "Intentionally hits Quick (8 files) ceiling to verify clean budget_exhausted synthesis with partial evidence preserved."
+    }
+  ]
+}
