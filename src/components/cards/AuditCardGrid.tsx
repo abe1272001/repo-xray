@@ -102,7 +102,7 @@ export function AuditCardGrid({ inspector, isRunning }: AuditCardGridProps) {
                 href={repo.htmlUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-w-0 items-center gap-1 truncate font-mono text-xs text-muted-foreground transition hover:text-foreground"
+                className="inline-flex max-w-full min-w-0 items-center gap-1 truncate font-mono text-xs text-muted-foreground transition hover:text-foreground"
               >
                 <span className="truncate">
                   {repo.owner}/{repo.name} @ {repo.commitSha.slice(0, 7)}
@@ -182,7 +182,7 @@ export function AuditCardGrid({ inspector, isRunning }: AuditCardGridProps) {
           if (!card) {
             return (
               <Card key={dim} className="gap-3 py-4 opacity-70">
-                <CardHeader className="flex-row items-center justify-between gap-2 space-y-0 px-4">
+                <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 px-4">
                   <CardTitle className="text-xs font-semibold">
                     {DIMENSION_LABELS[dim]}
                   </CardTitle>
@@ -257,10 +257,10 @@ export function AuditCardGrid({ inspector, isRunning }: AuditCardGridProps) {
                             target="_blank"
                             rel="noopener noreferrer"
                             title={`Verified via ${ev.verifiedBy} against pinned SHA`}
-                            className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/50 px-2 py-0.5 font-mono text-xs text-sky-600 transition hover:border-sky-500/60 hover:bg-muted dark:text-sky-400"
+                            className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-muted/50 px-2 py-0.5 font-mono text-xs text-sky-600 transition hover:border-sky-500/60 hover:bg-muted dark:text-sky-400"
                           >
                             <FileCheck2 className="size-3 shrink-0 text-emerald-500" />
-                            <span>
+                            <span className="break-all">
                               {ev.path}
                               {ev.lineStart
                                 ? `#L${ev.lineStart}${ev.lineEnd ? `-L${ev.lineEnd}` : ""}`

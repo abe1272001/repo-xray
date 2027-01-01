@@ -102,10 +102,10 @@ export function ByokModal({
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="max-h-[90dvh] overflow-x-hidden overflow-y-auto p-4 sm:max-w-lg sm:p-6">
+        <DialogHeader className="pr-6 text-left">
           <DialogTitle className="flex items-center gap-2 text-base">
-            <KeyRound className="size-4 text-emerald-500" />
+            <KeyRound className="size-4 shrink-0 text-emerald-500" />
             <span>BYOK Settings</span>
           </DialogTitle>
           <DialogDescription className="text-xs leading-relaxed">
@@ -121,9 +121,9 @@ export function ByokModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-1">
+        <div className="min-w-0 space-y-4 py-1">
           {/* Provider Segmented Tabs */}
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <Label className="text-xs">LLM Provider</Label>
             <Tabs
               value={draft.provider}
@@ -132,8 +132,19 @@ export function ByokModal({
             >
               <TabsList className="grid w-full grid-cols-3">
                 {PROVIDER_TABS.map((p) => (
-                  <TabsTrigger key={p.id} value={p.id} className="text-xs">
-                    {p.label}
+                  <TabsTrigger
+                    key={p.id}
+                    value={p.id}
+                    className="px-1.5 text-xs sm:px-3"
+                  >
+                    {p.id === "google" ? (
+                      <>
+                        <span className="sm:hidden">Gemini</span>
+                        <span className="hidden sm:inline">Google Gemini</span>
+                      </>
+                    ) : (
+                      p.label
+                    )}
                   </TabsTrigger>
                 ))}
               </TabsList>
@@ -141,8 +152,8 @@ export function ByokModal({
           </div>
 
           {/* Dynamic Model Select + Custom Override */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Label className="text-xs">Model (Live via models.dev)</Label>
               <Badge variant="secondary" className="font-mono text-[11px]">
                 <Sparkles className="size-3" />
@@ -164,15 +175,18 @@ export function ByokModal({
                   }))
                 }
               >
-                <SelectTrigger className="w-full font-mono text-xs">
-                  <SelectValue placeholder="Auto-select latest general model" />
+                <SelectTrigger className="w-full min-w-0 overflow-hidden font-mono text-xs *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:flex-1 *:data-[slot=select-value]:truncate *:data-[slot=select-value]:text-left">
+                  <SelectValue placeholder="Auto-select latest model" />
                 </SelectTrigger>
-                <SelectContent position="popper" className="max-h-72">
+                <SelectContent
+                  position="popper"
+                  className="max-h-72 w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)]"
+                >
                   <SelectItem
                     value={AUTO_MODEL_SENTINEL}
-                    className="font-mono text-xs"
+                    className="font-mono text-xs leading-snug whitespace-normal break-words"
                   >
-                    Auto-select latest general model ({providerModels[0]?.id})
+                    Auto ({providerModels[0]?.id})
                   </SelectItem>
                   {providerModels.map((m) => {
                     const priceTag = m.pricing
@@ -182,7 +196,7 @@ export function ByokModal({
                       <SelectItem
                         key={m.id}
                         value={m.id}
-                        className="font-mono text-xs"
+                        className="font-mono text-xs leading-snug whitespace-normal break-words"
                       >
                         {m.id}
                         {priceTag}
@@ -200,12 +214,12 @@ export function ByokModal({
                 setDraft((prev) => ({ ...prev, model: e.target.value }))
               }
               placeholder="Or type any custom Model ID (leave blank for auto)"
-              className="font-mono text-xs"
+              className="font-mono text-base sm:text-xs"
             />
           </div>
 
           {/* API Key */}
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <Label htmlFor="byok-api-key" className="text-xs">
               API Key (Required for Live BYOK)
             </Label>
@@ -224,12 +238,12 @@ export function ByokModal({
                     ? "sk-ant-..."
                     : "sk-..."
               }
-              className="font-mono text-xs"
+              className="font-mono text-base sm:text-xs"
             />
           </div>
 
           {/* Optional GitHub Read-Only Token */}
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <Label htmlFor="byok-gh-token" className="text-xs">
               Optional GitHub Read-Only Token (5,000 req/hr)
             </Label>
@@ -242,12 +256,12 @@ export function ByokModal({
                 setDraft((prev) => ({ ...prev, githubToken: e.target.value }))
               }
               placeholder="github_pat_... (leave blank for 60 req/hr public API)"
-              className="font-mono text-xs"
+              className="font-mono text-base sm:text-xs"
             />
           </div>
 
-          <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-            <ShieldCheck className="size-4 shrink-0 text-emerald-500" />
+          <div className="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-500" />
             <span>
               Refreshing this tab clears all keys immediately. Zero keys are
               persisted.
@@ -255,7 +269,7 @@ export function ByokModal({
           </div>
         </div>
 
-        <DialogFooter className="flex-row items-center justify-between sm:justify-between">
+        <DialogFooter className="flex-col-reverse gap-2 pt-1 sm:flex-row sm:items-center sm:justify-between">
           <Button
             type="button"
             variant="ghost"
@@ -264,16 +278,17 @@ export function ByokModal({
               onClear();
               onClose();
             }}
-            className="text-muted-foreground hover:text-destructive"
+            className="w-full text-muted-foreground hover:text-destructive sm:w-auto"
           >
             Clear Keys
           </Button>
-          <div className="flex items-center gap-2">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={onClose}
+              className="flex-1 sm:flex-initial"
             >
               Cancel
             </Button>
@@ -289,6 +304,7 @@ export function ByokModal({
                 });
                 onClose();
               }}
+              className="flex-1 sm:flex-initial"
             >
               Save in Memory
             </Button>

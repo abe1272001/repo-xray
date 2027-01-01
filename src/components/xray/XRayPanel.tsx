@@ -70,7 +70,7 @@ export function XRayPanel({
     <div className="min-w-0 space-y-3">
       {/* Harness Budget Panel */}
       <Card className="gap-3 py-4">
-        <CardHeader className="flex-row items-center justify-between gap-2 space-y-0 px-4">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 px-4">
           <CardTitle className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             <Activity className="size-3.5" />
             <span>X-Ray Harness Budget</span>
@@ -145,7 +145,7 @@ export function XRayPanel({
 
       {/* Execution Trace Panel */}
       <Card className="gap-0 overflow-hidden py-0">
-        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
           <div className="flex items-center gap-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Execution Trace
@@ -209,7 +209,7 @@ export function XRayPanel({
                     </div>
                   </summary>
                   {item.detail && (
-                    <pre className="mt-2 ml-12 overflow-x-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-2 font-mono text-xs text-foreground">
+                    <pre className="mt-2 ml-0 overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-muted/40 p-2 font-mono text-xs text-foreground sm:ml-12">
                       {item.detail}
                     </pre>
                   )}

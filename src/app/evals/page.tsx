@@ -280,7 +280,7 @@ export default function EvalsPage() {
                     </span>
                   </div>
                   {item.errorMessage && (
-                    <p className="font-mono text-xs text-rose-500">
+                    <p className="break-words font-mono text-xs text-rose-500">
                       Error: {item.errorMessage}
                     </p>
                   )}
@@ -290,7 +290,10 @@ export default function EvalsPage() {
                         Reported Gaps
                       </div>
                       {item.keyGaps.map((g, idx) => (
-                        <p key={idx} className="text-xs text-muted-foreground">
+                        <p
+                          key={idx}
+                          className="break-words text-xs text-muted-foreground"
+                        >
                           • {g}
                         </p>
                       ))}

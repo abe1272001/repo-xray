@@ -477,12 +477,13 @@ function WorkspaceInner({
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
               <Tabs
                 value={mode}
                 onValueChange={(v) => onModeChange(v as WorkspaceMode)}
+                className="flex-1 sm:flex-initial"
               >
-                <TabsList>
+                <TabsList className="w-full sm:w-fit">
                   <TabsTrigger value="replay" className="gap-1.5 text-xs">
                     <span>Preset Replay</span>
                     <span className="hidden font-mono text-[11px] text-muted-foreground sm:inline">
@@ -504,23 +505,25 @@ function WorkspaceInner({
                 </TabsList>
               </Tabs>
 
-              <Button asChild variant="outline" size="sm" className="text-xs">
-                <Link href="/evals">
-                  <BarChart3 className="size-3.5" />
-                  Evals
-                </Link>
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button asChild variant="outline" size="sm" className="text-xs">
+                  <Link href="/evals">
+                    <BarChart3 className="size-3.5" />
+                    Evals
+                  </Link>
+                </Button>
 
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                onClick={toggleTheme}
-                aria-label="Toggle color theme"
-                title="Toggle light / dark theme"
-              >
-                {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-              </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={toggleTheme}
+                  aria-label="Toggle color theme"
+                  title="Toggle light / dark theme"
+                >
+                  {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+                </Button>
+              </div>
             </div>
           </div>
 
@@ -537,7 +540,7 @@ function WorkspaceInner({
                       size="sm"
                       variant={active ? "secondary" : "outline"}
                       onClick={() => playPresetFixture(preset, replaySpeed)}
-                      className={`font-mono text-xs ${
+                      className={`h-auto min-h-8 max-w-full py-1.5 text-left font-mono text-xs whitespace-normal ${
                         active
                           ? "border border-sky-500/50 bg-sky-500/10 text-sky-600 hover:bg-sky-500/15 dark:text-sky-300"
                           : ""
@@ -648,7 +651,7 @@ function WorkspaceInner({
                         }}
                         placeholder="https://github.com/owner/repo or owner/repo"
                         aria-label="GitHub repository URL"
-                        className="h-8 pl-8 font-mono text-xs"
+                        className="h-9 pl-8 font-mono text-base sm:h-8 sm:text-xs"
                       />
                     </div>
 
@@ -659,13 +662,14 @@ function WorkspaceInner({
                         onValueChange={(v) =>
                           setBudgetPreset(v as BudgetPreset)
                         }
+                        className="w-full sm:w-auto"
                       >
-                        <TabsList className="h-8">
+                        <TabsList className="grid h-8 w-full grid-cols-3 sm:inline-flex sm:w-fit">
                           {Object.values(BUDGET_PRESETS).map((preset) => (
                             <TabsTrigger
                               key={preset.id}
                               value={preset.id}
-                              className="px-2.5 font-mono text-xs"
+                              className="px-2 font-mono text-xs sm:px-2.5"
                             >
                               {preset.id === "quick"
                                 ? "Quick · 8"
@@ -731,10 +735,10 @@ function WorkspaceInner({
                       variant="outline"
                       size="xs"
                       onClick={onOpenByok}
-                      className="border-emerald-500/40 bg-emerald-500/10 font-mono text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                      className="max-w-full border-emerald-500/40 bg-emerald-500/10 font-mono text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
                     >
-                      <SlidersHorizontal className="size-3" />
-                      <span>
+                      <SlidersHorizontal className="size-3 shrink-0" />
+                      <span className="truncate">
                         {byok.provider} / {byok.model || "auto"}
                       </span>
                     </Button>
