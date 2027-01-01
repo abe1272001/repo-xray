@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { EventType } from "@ag-ui/core";
+import { EventType, type BaseEvent } from "@ag-ui/core";
 import { CopilotKitProvider } from "@copilotkit/react-core/v2";
 import { useAgent, useCopilotKit } from "@copilotkit/react-core/v2/headless";
 import {
@@ -64,6 +64,47 @@ const SPEED_OPTIONS: ReadonlyArray<{ value: PlaybackSpeed; label: string }> = [
 
 type WorkspaceMode = "replay" | "live";
 
+const LAST_LIVE_REPORT_STORAGE_KEY = "repo-xray:last-live-report:v1";
+
+function loadSavedLiveReport(): {
+  store: XRayStore;
+  elapsed: string;
+  repoUrl: string;
+} | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(LAST_LIVE_REPORT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      store?: XRayStore;
+      elapsed?: string;
+      repoUrl?: string;
+    };
+    if (!parsed?.store || parsed.store.isRunning) return null;
+    return {
+      store: parsed.store,
+      elapsed: parsed.elapsed ?? "0.0s",
+      repoUrl: parsed.repoUrl ?? QUICK_LIVE_SAMPLES[0].url,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveLiveReport(store: XRayStore, elapsed: string, repoUrl: string) {
+  if (typeof window === "undefined" || store.isRunning) return;
+  if (store.inspector.phase === "idle") return;
+  try {
+    // Store only public inspection results & trace; BYOK keys are never part of XRayStore.
+    window.sessionStorage.setItem(
+      LAST_LIVE_REPORT_STORAGE_KEY,
+      JSON.stringify({ store, elapsed, repoUrl })
+    );
+  } catch {
+    // Ignore quota or storage restriction errors
+  }
+}
+
 interface WorkspaceInnerProps {
   mode: WorkspaceMode;
   onModeChange: (next: WorkspaceMode) => void;
@@ -105,6 +146,8 @@ function WorkspaceInner({
 
   const runSeqRef = useRef(0);
   const liveRunIdRef = useRef<string | null>(null);
+  const activeLiveAgentRef = useRef<typeof agent | null>(null);
+  const activeLiveSubRef = useRef<{ unsubscribe: () => void } | null>(null);
   const replayTimersRef = useRef<number[]>([]);
   const replayClockRef = useRef<number | null>(null);
   const liveClockRef = useRef<number | null>(null);
@@ -157,44 +200,46 @@ function WorkspaceInner({
     }, 100);
   }, []);
 
-  // Subscribe to headless AG-UI events from CopilotKit v2 agent (updates liveStore exclusively)
   useEffect(() => {
-    if (!agent) return;
-    const subscription = agent.subscribe({
-      onEvent({ event }) {
-        setLiveStore((prev) => reduceAgUiEvent(prev, event, Date.now()));
-        if (
-          event.type === EventType.RUN_FINISHED ||
-          event.type === EventType.RUN_ERROR
-        ) {
-          stopLiveClock();
-          liveRunIdRef.current = null;
-        }
-      },
-      onRunFailed({ error }) {
-        stopLiveClock();
-        liveRunIdRef.current = null;
-        setLiveStore((prev) =>
-          reduceAgUiEvent(
-            prev,
-            {
-              type: EventType.RUN_ERROR,
-              code: "CLIENT_ERROR",
-              message: error.message || "Live agent request failed.",
-            } as never,
-            Date.now()
-          )
-        );
-      },
-    });
+    const saved = loadSavedLiveReport();
+    if (!saved) return;
+    const id = window.setTimeout(() => {
+      setLiveStore((prev) =>
+        prev.inspector.phase === "idle" && !prev.isRunning ? saved.store : prev
+      );
+      setLiveElapsed((prev) => (prev === "0.0s" ? saved.elapsed : prev));
+      setLiveRepoInput(saved.repoUrl);
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, []);
 
-    return () => {
-      subscription.unsubscribe();
+  useEffect(() => {
+    if (!liveStore.isRunning && liveStore.inspector.phase !== "idle") {
+      saveLiveReport(liveStore, liveElapsed, liveRepoInput);
+    }
+  }, [liveStore, liveElapsed, liveRepoInput]);
+
+  // Cancel any in-flight live run when the user refreshes or closes the tab so BYOK tokens aren't wasted
+  useEffect(() => {
+    const handlePageHide = () => {
+      const activeRunId = liveRunIdRef.current;
+      if (!activeRunId) return;
+      liveRunIdRef.current = null;
+      const cancelUrl = `/api/runs/${encodeURIComponent(activeRunId)}/cancel`;
+      if (typeof navigator !== "undefined" && navigator.sendBeacon) {
+        navigator.sendBeacon(cancelUrl);
+      } else {
+        fetch(cancelUrl, { method: "POST", keepalive: true }).catch(() => {});
+      }
     };
-  }, [agent, stopLiveClock]);
+    window.addEventListener("pagehide", handlePageHide);
+    return () => window.removeEventListener("pagehide", handlePageHide);
+  }, []);
 
   useEffect(() => {
     return () => {
+      activeLiveSubRef.current?.unsubscribe();
+      activeLiveSubRef.current = null;
       clearReplayTimers();
       stopLiveClock();
     };
@@ -219,8 +264,9 @@ function WorkspaceInner({
   const stopLiveRun = useCallback(() => {
     stopLiveClock();
     const activeLiveRunId = liveRunIdRef.current;
-    if (agent) {
-      copilotkit.stopAgent({ agent });
+    const runningAgent = activeLiveAgentRef.current ?? agent;
+    if (runningAgent) {
+      copilotkit.stopAgent({ agent: runningAgent });
     }
     if (activeLiveRunId) {
       liveRunIdRef.current = null;
@@ -315,13 +361,52 @@ function WorkspaceInner({
 
     runSeqRef.current += 1;
     const runId = `run-${crypto.randomUUID()}`;
+    // Clone agent with a fresh threadId per single-POST inspection so an earlier winding-down run never locks this run
+    activeLiveSubRef.current?.unsubscribe();
+    const runAgentInstance = agent.clone();
+    runAgentInstance.threadId = `thread-${crypto.randomUUID()}`;
+    activeLiveAgentRef.current = runAgentInstance;
     liveRunIdRef.current = runId;
+
     setLiveStore(createInitialXRayStore(budgetPreset, runSeqRef.current));
     startLiveClock();
 
+    const sub = runAgentInstance.subscribe({
+      onEvent({ event }: { event: BaseEvent }) {
+        setLiveStore((prev) => reduceAgUiEvent(prev, event, Date.now()));
+        if (
+          event.type === EventType.RUN_FINISHED ||
+          event.type === EventType.RUN_ERROR
+        ) {
+          stopLiveClock();
+          if (liveRunIdRef.current === runId) {
+            liveRunIdRef.current = null;
+          }
+        }
+      },
+      onRunFailed({ error }: { error: Error }) {
+        stopLiveClock();
+        if (liveRunIdRef.current === runId) {
+          liveRunIdRef.current = null;
+        }
+        setLiveStore((prev) =>
+          reduceAgUiEvent(
+            prev,
+            {
+              type: EventType.RUN_ERROR,
+              code: "CLIENT_ERROR",
+              message: error.message || "Live agent request failed.",
+            } as never,
+            Date.now()
+          )
+        );
+      },
+    });
+    activeLiveSubRef.current = sub;
+
     try {
       await copilotkit.runAgent({
-        agent,
+        agent: runAgentInstance,
         runId,
         forwardedProps: {
           repoUrl: parsed.repo.canonicalUrl,
@@ -330,7 +415,9 @@ function WorkspaceInner({
       });
     } catch (err) {
       stopLiveClock();
-      liveRunIdRef.current = null;
+      if (liveRunIdRef.current === runId) {
+        liveRunIdRef.current = null;
+      }
       const msg =
         err instanceof Error ? err.message : "Failed to run live inspection.";
       setLiveStore((prev) =>
@@ -344,6 +431,14 @@ function WorkspaceInner({
           Date.now()
         )
       );
+    } finally {
+      sub.unsubscribe();
+      if (activeLiveSubRef.current === sub) {
+        activeLiveSubRef.current = null;
+      }
+      if (activeLiveAgentRef.current === runAgentInstance) {
+        activeLiveAgentRef.current = null;
+      }
     }
   };
 
