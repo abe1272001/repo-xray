@@ -397,4 +397,83 @@ describe("runInspectLoop", () => {
     expect(result.budget.stepsUsed).toBe(2);
     expect(result.budget.verifierRejections).toBe(2);
   });
+
+  it("preserves provider responseMessages (e.g. Gemini thoughtSignature) across turns", async () => {
+    const seenMessagesByStep: unknown[][] = [];
+    const signedAssistantMsg = {
+      role: "assistant" as const,
+      content: [
+        {
+          type: "tool-call" as const,
+          toolCallId: "sig-1",
+          toolName: "readFile",
+          input: { path: "astro.config.mjs" },
+          providerOptions: { google: { thoughtSignature: "sig-xyz-123" } },
+        },
+      ],
+    };
+
+    const model: InspectStepModel = {
+      modelId: "google/gemini-helium",
+      async invokeStep({ messages }) {
+        seenMessagesByStep.push([...messages]);
+        if (seenMessagesByStep.length === 1) {
+          return {
+            modelId: "google/gemini-helium",
+            text: "",
+            responseMessages: [signedAssistantMsg],
+            inputTokens: 500,
+            outputTokens: 100,
+            estimatedCostUsd: 0.001,
+            toolCalls: [
+              {
+                toolCallId: "sig-1",
+                toolName: "readFile",
+                input: { path: "astro.config.mjs" },
+              },
+            ],
+          };
+        }
+        return {
+          modelId: "google/gemini-helium",
+          text: "",
+          inputTokens: 600,
+          outputTokens: 200,
+          estimatedCostUsd: 0.002,
+          toolCalls: [
+            "architecture",
+            "dependencies",
+            "docs_config",
+            "testing_ci",
+          ].map((dim, i) => ({
+            toolCallId: `c-${i}`,
+            toolName: "submitAuditCard" as const,
+            input: {
+              dimension: dim,
+              title: dim,
+              severity: "healthy",
+              headline: `Summary for ${dim}`,
+              findings: [
+                { claim: `Verified ${dim}`, evidence: [{ path: "README.md" }] },
+              ],
+            },
+          })),
+        };
+      },
+    };
+
+    const result = await runInspectLoop({
+      repo: sampleRepo,
+      tree: makeTree(),
+      seedFiles: [],
+      readFiles: new Set(["README.md"]),
+      initialBudget: { ...createInitialBudget("standard"), filesRead: 1 },
+      githubClient: makeMockGitHubClient(),
+      model,
+    });
+
+    expect(result.phase).toBe("completed");
+    expect(seenMessagesByStep).toHaveLength(2);
+    expect(seenMessagesByStep[1]).toContainEqual(signedAssistantMsg);
+  });
 });

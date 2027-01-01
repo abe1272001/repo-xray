@@ -510,18 +510,23 @@ export async function runInspectLoop(params: {
   function appendStepHistory(
     toolCalls: AgentToolCallRequest[],
     text: string,
-    toolResults: Array<{ toolCallId: string; toolName: string; output: unknown }>
+    toolResults: Array<{ toolCallId: string; toolName: string; output: unknown }>,
+    responseMessages?: ModelMessage[]
   ): void {
     if (toolCalls.length > 0) {
-      messages.push({
-        role: "assistant",
-        content: toolCalls.map((tc) => ({
-          type: "tool-call" as const,
-          toolCallId: tc.toolCallId,
-          toolName: tc.toolName,
-          input: tc.input,
-        })),
-      });
+      if (responseMessages && responseMessages.length > 0) {
+        messages.push(...responseMessages);
+      } else {
+        messages.push({
+          role: "assistant",
+          content: toolCalls.map((tc) => ({
+            type: "tool-call" as const,
+            toolCallId: tc.toolCallId,
+            toolName: tc.toolName,
+            input: tc.input,
+          })),
+        });
+      }
       messages.push({
         role: "tool",
         content: toolResults.map((tr) => ({
@@ -534,6 +539,8 @@ export async function runInspectLoop(params: {
           },
         })),
       });
+    } else if (responseMessages && responseMessages.length > 0) {
+      messages.push(...responseMessages);
     } else if (text.trim()) {
       messages.push({ role: "assistant", content: text });
     }
@@ -590,7 +597,7 @@ export async function runInspectLoop(params: {
     });
 
     if (response.toolCalls.length === 0) {
-      appendStepHistory([], response.text, []);
+      appendStepHistory([], response.text, [], response.responseMessages);
       consecutiveStalls += 1;
       observer?.onBudgetUpdate({ ...budget });
 
@@ -625,7 +632,12 @@ export async function runInspectLoop(params: {
       stepNumber,
       true
     );
-    appendStepHistory(response.toolCalls, response.text, execOutcome.toolResults);
+    appendStepHistory(
+      response.toolCalls,
+      response.text,
+      execOutcome.toolResults,
+      response.responseMessages
+    );
     observer?.onBudgetUpdate({ ...budget });
 
     if (allDimensionsVerified(cards)) {

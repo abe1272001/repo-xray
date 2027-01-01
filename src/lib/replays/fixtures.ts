@@ -26,7 +26,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
     label: "abe1272001/abe.dev",
     badge: "Verifier Catch",
     repoUrl: "https://github.com/abe1272001/abe.dev",
-    commitSha: "a84c91f",
+    commitSha: "a56496d",
     budgetPreset: "standard",
     events: [
       {
@@ -65,7 +65,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
         delayMs: 280,
         event: toolResult(
           "abe-tc-1",
-          "Pinned SHA a84c91f · 142 paths indexed",
+          "Pinned SHA a56496d · 101 paths indexed",
           310,
           "done"
         ),
@@ -92,7 +92,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
       },
       {
         delayMs: 210,
-        event: toolResult("abe-tc-2", "2,180 chars", 215, "done"),
+        event: toolResult("abe-tc-2", "1,120 chars", 215, "done"),
       },
       {
         delayMs: 120,
@@ -116,7 +116,12 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
       },
       {
         delayMs: 200,
-        event: toolResult("abe-tc-3", "1,420 chars · Astro 5 + Tailwind", 190, "done"),
+        event: toolResult(
+          "abe-tc-3",
+          "2,340 chars · Next.js 16 + React 19 + content-collections",
+          190,
+          "done"
+        ),
       },
       {
         delayMs: 140,
@@ -129,18 +134,18 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
               owner: "abe1272001",
               name: "abe.dev",
               defaultBranch: "main",
-              commitSha: "a84c91f1234",
+              commitSha: "a56496d91077ea5f6e982bf9ba61ae2a4cc738db",
               htmlUrl: "https://github.com/abe1272001/abe.dev",
-              description: "Personal engineering blog & portfolio",
-              primaryLanguage: "Astro",
-              totalTreeEntries: 142,
+              description: "My Personal Website",
+              primaryLanguage: "TypeScript",
+              totalTreeEntries: 101,
             },
             cards: {},
             budget: {
               preset: "standard",
               filesRead: 2,
               maxFiles: 12,
-              charsRead: 3600,
+              charsRead: 3460,
               maxCharsTotal: 120000,
               maxCharsPerFile: 16000,
               stepsUsed: 0,
@@ -177,7 +182,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
         event: ev({
           type: EventType.TOOL_CALL_ARGS,
           toolCallId: "abe-tc-4",
-          delta: JSON.stringify({ path: "astro.config.mjs" }),
+          delta: JSON.stringify({ path: "next.config.ts" }),
         }),
       },
       {
@@ -197,7 +202,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
         event: ev({
           type: EventType.TOOL_CALL_ARGS,
           toolCallId: "abe-tc-5",
-          delta: JSON.stringify({ path: "src/content/config.ts" }),
+          delta: JSON.stringify({ path: "content-collections.ts" }),
         }),
       },
       {
@@ -206,11 +211,21 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
       },
       {
         delayMs: 240,
-        event: toolResult("abe-tc-4", "980 chars · MDX + Sitemap + Shiki", 195, "done"),
+        event: toolResult(
+          "abe-tc-4",
+          "380 chars · withContentCollections + typedRoutes",
+          195,
+          "done"
+        ),
       },
       {
         delayMs: 120,
-        event: toolResult("abe-tc-5", "1,150 chars · Zod frontmatter schema", 205, "done"),
+        event: toolResult(
+          "abe-tc-5",
+          "4,620 chars · Zod posts/authors + Shiki/KaTeX MDX",
+          205,
+          "done"
+        ),
       },
       {
         delayMs: 140,
@@ -223,8 +238,8 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
             durationMs: 840,
             inputTokens: 4820,
             outputTokens: 410,
-            estimatedCostUsd: 0.0137,
-            model: "anthropic/claude-sonnet-5-6",
+            estimatedCostUsd: 0.0103,
+            model: "google/gemini-4-hydrogen",
           },
         }),
       },
@@ -240,21 +255,21 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
                 preset: "standard",
                 filesRead: 4,
                 maxFiles: 12,
-                charsRead: 5730,
+                charsRead: 8460,
                 maxCharsTotal: 120000,
                 maxCharsPerFile: 16000,
                 stepsUsed: 1,
                 maxSteps: 14,
                 inputTokens: 4820,
                 outputTokens: 410,
-                estimatedCostUsd: 0.0137,
+                estimatedCostUsd: 0.0103,
                 verifierRejections: 0,
               },
             },
           ],
         }),
       },
-      // Mechanical Path Verifier catches a hallucinated path
+      // Mechanical Path Verifier catches a hallucinated path (next.config.js instead of next.config.ts)
       {
         delayMs: 320,
         event: ev({
@@ -263,10 +278,10 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
           value: {
             step: 2,
             dimension: "architecture",
-            invalidPaths: ["src/content.config.ts"],
+            invalidPaths: ["next.config.js"],
             action: "retry_with_work_order",
             workOrder:
-              "Paths not found in pinned repo tree (src/content.config.ts). Cite exact paths returned by getRepoTree/readFile or remove the unsupported claim.",
+              "Paths not found in pinned repo tree (next.config.js). Cite exact paths returned by getRepoTree/readFile or remove the unsupported claim.",
           },
         }),
       },
@@ -282,14 +297,14 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
                 preset: "standard",
                 filesRead: 4,
                 maxFiles: 12,
-                charsRead: 5730,
+                charsRead: 8460,
                 maxCharsTotal: 120000,
                 maxCharsPerFile: 16000,
                 stepsUsed: 2,
                 maxSteps: 14,
                 inputTokens: 7940,
                 outputTokens: 760,
-                estimatedCostUsd: 0.0235,
+                estimatedCostUsd: 0.0176,
                 verifierRejections: 1,
               },
             },
@@ -311,31 +326,35 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
                 status: "verified",
                 severity: "healthy",
                 headline:
-                  "Static Astro 5 content site with Zod-typed MDX collections and minimal client JS.",
+                  "Next.js 16 App Router personal site backed by content-collections MDX and a Silk WebGL hero.",
                 findings: [
                   {
                     claim:
-                      "Astro 5 configured with MDX, Sitemap, and Shiki syntax highlighting.",
+                      "Next.js config wraps withContentCollections, enables reactStrictMode and typedRoutes (auto-repaired from next.config.js).",
                     confidence: "verified",
                     evidence: [
                       {
-                        path: "astro.config.mjs",
+                        path: "next.config.ts",
+                        lineStart: 1,
+                        lineEnd: 11,
                         verifiedBy: "readFile",
                         githubUrl:
-                          "https://github.com/abe1272001/abe.dev/blob/a84c91f1234/astro.config.mjs",
+                          "https://github.com/abe1272001/abe.dev/blob/a56496d91077ea5f6e982bf9ba61ae2a4cc738db/next.config.ts#L1-L11",
                       },
                     ],
                   },
                   {
                     claim:
-                      "Content collections validated via Zod frontmatter schema (auto-repaired after verifier rejection).",
+                      "MDX posts and authors collections are Zod-validated and compiled with Shiki, KaTeX, and Schema.org structured data.",
                     confidence: "verified",
                     evidence: [
                       {
-                        path: "src/content/config.ts",
+                        path: "content-collections.ts",
+                        lineStart: 1,
+                        lineEnd: 149,
                         verifiedBy: "readFile",
                         githubUrl:
-                          "https://github.com/abe1272001/abe.dev/blob/a84c91f1234/src/content/config.ts",
+                          "https://github.com/abe1272001/abe.dev/blob/a56496d91077ea5f6e982bf9ba61ae2a4cc738db/content-collections.ts#L1-L149",
                       },
                     ],
                   },
@@ -359,7 +378,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
         event: ev({
           type: EventType.TOOL_CALL_ARGS,
           toolCallId: "abe-tc-6",
-          delta: JSON.stringify({ path: "tsconfig.json" }),
+          delta: JSON.stringify({ path: "eslint.config.mjs" }),
         }),
       },
       {
@@ -368,7 +387,12 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
       },
       {
         delayMs: 180,
-        event: toolResult("abe-tc-6", "420 chars · strict Astro TS preset", 175, "done"),
+        event: toolResult(
+          "abe-tc-6",
+          "1,480 chars · flat ESLint (sonarjs, security, tailwind)",
+          175,
+          "done"
+        ),
       },
       {
         delayMs: 200,
@@ -384,31 +408,35 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
                 status: "verified",
                 severity: "healthy",
                 headline:
-                  "Lean pnpm + strict TypeScript setup without heavy frontend runtime bloat.",
+                  "Modern Node 24 + pnpm stack (Next.js 16, React 19, Tailwind v4, TypeScript 6) with strict ESLint flat config.",
                 findings: [
                   {
                     claim:
-                      "Single-package Astro + Tailwind toolchain managed via pnpm scripts.",
+                      "Runtime pins Node 24.x and pnpm@12.31.0 with @content-collections/next replacing contentlayer2.",
                     confidence: "verified",
                     evidence: [
                       {
                         path: "package.json",
+                        lineStart: 6,
+                        lineEnd: 72,
                         verifiedBy: "readFile",
                         githubUrl:
-                          "https://github.com/abe1272001/abe.dev/blob/a84c91f1234/package.json",
+                          "https://github.com/abe1272001/abe.dev/blob/a56496d91077ea5f6e982bf9ba61ae2a4cc738db/package.json#L6-L72",
                       },
                     ],
                   },
                   {
                     claim:
-                      "Extends Astro strict TypeScript config for compile-time checks.",
+                      "Flat ESLint layers core-web-vitals, sonarjs, security, and tailwindcss plugins; eslint-plugin-simple-import-sort in devDependencies appears unused.",
                     confidence: "verified",
                     evidence: [
                       {
-                        path: "tsconfig.json",
+                        path: "eslint.config.mjs",
+                        lineStart: 1,
+                        lineEnd: 55,
                         verifiedBy: "readFile",
                         githubUrl:
-                          "https://github.com/abe1272001/abe.dev/blob/a84c91f1234/tsconfig.json",
+                          "https://github.com/abe1272001/abe.dev/blob/a56496d91077ea5f6e982bf9ba61ae2a4cc738db/eslint.config.mjs#L1-L55",
                       },
                     ],
                   },
@@ -432,7 +460,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
         event: ev({
           type: EventType.TOOL_CALL_ARGS,
           toolCallId: "abe-tc-7",
-          delta: JSON.stringify({ path: ".kb.json" }),
+          delta: JSON.stringify({ path: "data/siteMetadata.ts" }),
         }),
       },
       {
@@ -463,19 +491,14 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
         delayMs: 200,
         event: toolResult(
           "abe-tc-7",
-          "680 chars · Project KB with doc-drift watches",
+          "2,380 chars · zh-Hant metadata, GA & Giscus env refs",
           185,
           "done"
         ),
       },
       {
         delayMs: 120,
-        event: toolResult(
-          "abe-tc-8",
-          "1 workflow(s) found: .github/workflows/deploy.yml",
-          220,
-          "done"
-        ),
+        event: toolResult("abe-tc-8", "0 workflow(s) found", 220, "done"),
       },
       {
         delayMs: 180,
@@ -486,10 +509,10 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
             step: 3,
             phase: "inspect",
             durationMs: 1090,
-            inputTokens: 13840,
-            outputTokens: 1620,
-            estimatedCostUsd: 0.0439,
-            model: "anthropic/claude-sonnet-5-6",
+            inputTokens: 11582,
+            outputTokens: 1268,
+            estimatedCostUsd: 0.0269,
+            model: "google/gemini-4-hydrogen",
           },
         }),
       },
@@ -505,14 +528,14 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
                 preset: "standard",
                 filesRead: 6,
                 maxFiles: 12,
-                charsRead: 6830,
+                charsRead: 12320,
                 maxCharsTotal: 120000,
                 maxCharsPerFile: 16000,
                 stepsUsed: 3,
                 maxSteps: 14,
-                inputTokens: 13840,
-                outputTokens: 1620,
-                estimatedCostUsd: 0.0439,
+                inputTokens: 11582,
+                outputTokens: 1268,
+                estimatedCostUsd: 0.0269,
                 verifierRejections: 1,
               },
             },
@@ -523,37 +546,50 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
                 dimension: "docs_config",
                 title: "Docs & Config",
                 status: "verified",
-                severity: "healthy",
+                severity: "watch",
                 headline:
-                  "Clear human + agent documentation with automated code-drift tracking.",
+                  "Project KB (.kb.json + docs/kb/) is well organized, but README still mentions Contentlayer and no .env.example exists.",
                 findings: [
                   {
-                    claim: "README documents local dev, build, and deployment commands.",
+                    claim:
+                      "README documents local setup clearly, though tech stack still lists Contentlayer instead of content-collections.",
                     confidence: "verified",
                     evidence: [
                       {
                         path: "README.md",
+                        lineStart: 1,
+                        lineEnd: 28,
                         verifiedBy: "readFile",
                         githubUrl:
-                          "https://github.com/abe1272001/abe.dev/blob/a84c91f1234/README.md",
+                          "https://github.com/abe1272001/abe.dev/blob/a56496d91077ea5f6e982bf9ba61ae2a4cc738db/README.md#L1-L28",
+                      },
+                      {
+                        path: ".kb.json",
+                        verifiedBy: "tree",
+                        githubUrl:
+                          "https://github.com/abe1272001/abe.dev/blob/a56496d91077ea5f6e982bf9ba61ae2a4cc738db/.kb.json",
                       },
                     ],
                   },
                   {
                     claim:
-                      "Project-local KB manifest tracks doc freshness against source paths.",
+                      "siteMetadata.ts references NEXT_GA_ID, NEXT_PUBLIC_GISCUS_*, and /static/images/logo.png without a root .env.example.",
                     confidence: "verified",
                     evidence: [
                       {
-                        path: ".kb.json",
+                        path: "data/siteMetadata.ts",
+                        lineStart: 1,
+                        lineEnd: 89,
                         verifiedBy: "readFile",
                         githubUrl:
-                          "https://github.com/abe1272001/abe.dev/blob/a84c91f1234/.kb.json",
+                          "https://github.com/abe1272001/abe.dev/blob/a56496d91077ea5f6e982bf9ba61ae2a4cc738db/data/siteMetadata.ts#L1-L89",
                       },
                     ],
                   },
                 ],
-                gaps: [],
+                gaps: [
+                  "No .env.example template exists for analytics and Giscus env variables.",
+                ],
               },
             },
             {
@@ -565,23 +601,27 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
                 status: "verified",
                 severity: "watch",
                 headline:
-                  "Automated deploy workflow exists, but no automated unit test suite is configured.",
+                  "Local lint/format scripts exist, but no GitHub Actions CI or automated test suite is configured.",
                 findings: [
                   {
-                    claim: "GitHub Actions workflow builds and deploys the site.",
+                    claim:
+                      "package.json provides build and lint scripts without a test runner or GitHub Actions workflow.",
                     confidence: "verified",
                     evidence: [
                       {
-                        path: ".github/workflows/deploy.yml",
-                        verifiedBy: "workflow",
+                        path: "package.json",
+                        lineStart: 10,
+                        lineEnd: 20,
+                        verifiedBy: "readFile",
                         githubUrl:
-                          "https://github.com/abe1272001/abe.dev/blob/a84c91f1234/.github/workflows/deploy.yml",
+                          "https://github.com/abe1272001/abe.dev/blob/a56496d91077ea5f6e982bf9ba61ae2a4cc738db/package.json#L10-L20",
                       },
                     ],
                   },
                 ],
                 gaps: [
-                  "No Vitest or Playwright test runner script detected in package.json.",
+                  "No GitHub Actions CI workflows exist under .github/workflows/.",
+                  "No Vitest or Playwright test suite configured in the repository.",
                 ],
               },
             },

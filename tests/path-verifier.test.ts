@@ -79,6 +79,10 @@ describe("verifyAuditCardDraft", () => {
         "https://github.com/abe1272001/abe.dev/blob/a84c91f1234/src/content/config.ts#L1-L20",
     });
     expect(result.card.findings[1].evidence[0].verifiedBy).toBe("workflow");
+    // Ensure optional lineStart/lineEnd are omitted (never explicit undefined) so RFC 6902 JSON Patch never fails
+    const workflowEv = result.card.findings[1].evidence[0];
+    expect("lineStart" in workflowEv).toBe(false);
+    expect("lineEnd" in workflowEv).toBe(false);
   });
 
   it("rejects hallucinated paths and returns a structured work order", () => {

@@ -77,6 +77,8 @@ export interface InspectStepResponse {
   modelId: string;
   toolCalls: AgentToolCallRequest[];
   text: string;
+  /** Raw assistant messages returned by the SDK (preserves provider metadata like Gemini thoughtSignature). */
+  responseMessages?: ModelMessage[];
   inputTokens: number;
   outputTokens: number;
   estimatedCostUsd: number | null;
@@ -197,6 +199,7 @@ export function createAiSdkStepModel(
         modelId: `${config.provider}/${actualModelId}`,
         toolCalls,
         text: result.text,
+        responseMessages: result.response?.messages,
         inputTokens,
         outputTokens,
         estimatedCostUsd: calculateCostFromCatalog(

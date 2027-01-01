@@ -106,8 +106,8 @@ export function verifyAuditCardDraft(
 
       verifiedEvidence.push({
         path: normalized,
-        lineStart: ev.lineStart,
-        lineEnd: ev.lineEnd,
+        ...(ev.lineStart !== undefined ? { lineStart: ev.lineStart } : {}),
+        ...(ev.lineEnd !== undefined ? { lineEnd: ev.lineEnd } : {}),
         githubUrl: buildGitHubBlobUrl(
           ctx.repo,
           normalized,
