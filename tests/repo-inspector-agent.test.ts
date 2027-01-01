@@ -182,7 +182,7 @@ describe("RepoInspectorAgent AG-UI stream", () => {
       byokConfig: {
         provider: "anthropic",
         apiKey: secretByok,
-        model: "claude-sonnet-4-5-20250929",
+        model: "claude-sonnet-5-6",
       },
       githubToken: secretGh,
       githubClient: makeFakeGitHub(),

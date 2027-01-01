@@ -39,11 +39,14 @@ describe("BYOK model defaults and pricing", () => {
 
   it("estimates cost for known model prefixes and returns null for unknown models", () => {
     expect(
-      estimateStepCostUsd("claude-sonnet-4-5-20250929", 1_000_000, 1_000_000)
-    ).toBeCloseTo(18.0);
+      estimateStepCostUsd("claude-sonnet-5-6", 1_000_000, 1_000_000)
+    ).toBeCloseTo(12.0);
     expect(
-      estimateStepCostUsd("gpt-4.1-mini", 500_000, 500_000)
-    ).toBeCloseTo(1.0);
+      estimateStepCostUsd("gpt-6.1-terra", 500_000, 500_000)
+    ).toBeCloseTo(3.0);
+    expect(
+      estimateStepCostUsd("gemini-4-hydrogen", 1_000_000, 1_000_000)
+    ).toBeCloseTo(9.0);
     expect(estimateStepCostUsd("future-unknown-model-9", 10_000, 2_000)).toBeNull();
   });
 

@@ -16,9 +16,9 @@ export interface ByokConfig {
 }
 
 export const FALLBACK_BYOK_MODELS: Record<ByokProvider, string> = {
-  anthropic: "claude-sonnet-4-5-20250929",
-  openai: "gpt-4.1-mini",
-  google: "gemini-2.5-flash",
+  anthropic: "claude-sonnet-5-6",
+  openai: "gpt-6.1-terra",
+  google: "gemini-4-hydrogen",
 };
 
 const PROVIDER_DEFAULT_MODEL_ENV: Record<ByokProvider, string> = {
@@ -37,7 +37,7 @@ export function getDefaultModelForProvider(
 }
 
 /**
- * Optional reference USD pricing per 1M tokens matched by model prefix.
+ * Optional reference USD pricing per 1M tokens matched by model prefix (verified 2027-01).
  * Unknown/newer model IDs intentionally return null instead of guessing.
  */
 const MODEL_PREFIX_PRICING: ReadonlyArray<{
@@ -45,18 +45,25 @@ const MODEL_PREFIX_PRICING: ReadonlyArray<{
   inputPerMillion: number;
   outputPerMillion: number;
 }> = [
-  { prefix: "claude-opus-4", inputPerMillion: 15.0, outputPerMillion: 75.0 },
-  { prefix: "claude-sonnet-4", inputPerMillion: 3.0, outputPerMillion: 15.0 },
-  { prefix: "claude-3-5-haiku", inputPerMillion: 0.8, outputPerMillion: 4.0 },
-  { prefix: "claude-haiku-4", inputPerMillion: 1.0, outputPerMillion: 5.0 },
-  { prefix: "gpt-4.1-nano", inputPerMillion: 0.1, outputPerMillion: 0.4 },
-  { prefix: "gpt-4.1-mini", inputPerMillion: 0.4, outputPerMillion: 1.6 },
-  { prefix: "gpt-4.1", inputPerMillion: 2.0, outputPerMillion: 8.0 },
-  { prefix: "gpt-4o-mini", inputPerMillion: 0.15, outputPerMillion: 0.6 },
-  { prefix: "gpt-4o", inputPerMillion: 2.5, outputPerMillion: 10.0 },
-  { prefix: "gemini-2.5-flash-lite", inputPerMillion: 0.1, outputPerMillion: 0.4 },
-  { prefix: "gemini-2.5-flash", inputPerMillion: 0.3, outputPerMillion: 2.5 },
-  { prefix: "gemini-2.5-pro", inputPerMillion: 1.25, outputPerMillion: 10.0 },
+  // Anthropic (Claude 5 series)
+  { prefix: "claude-fable-5-2", inputPerMillion: 8.0, outputPerMillion: 40.0 },
+  { prefix: "claude-opus-5-6", inputPerMillion: 4.0, outputPerMillion: 20.0 },
+  { prefix: "claude-sonnet-5-6", inputPerMillion: 2.0, outputPerMillion: 10.0 },
+  { prefix: "claude-haiku-5-5", inputPerMillion: 0.1, outputPerMillion: 0.5 },
+  // OpenAI (GPT-6 series)
+  { prefix: "gpt-6.3-astra", inputPerMillion: 8.0, outputPerMillion: 40.0 },
+  { prefix: "gpt-6.2-sol", inputPerMillion: 2.0, outputPerMillion: 10.0 },
+  { prefix: "gpt-6.1-terra", inputPerMillion: 1.0, outputPerMillion: 5.0 },
+  { prefix: "gpt-6-luna", inputPerMillion: 0.1, outputPerMillion: 0.5 },
+  // Google (Gemini 4 & 3.x series)
+  { prefix: "gemini-4-carbon", inputPerMillion: 4.0, outputPerMillion: 20.0 },
+  { prefix: "gemini-4-argon", inputPerMillion: 4.0, outputPerMillion: 20.0 },
+  { prefix: "gemini-4-neon", inputPerMillion: 3.0, outputPerMillion: 15.0 },
+  { prefix: "gemini-4-hydrogen", inputPerMillion: 1.5, outputPerMillion: 7.5 },
+  { prefix: "gemini-3.8-flash", inputPerMillion: 1.5, outputPerMillion: 7.5 },
+  { prefix: "gemini-3.6-flash", inputPerMillion: 1.5, outputPerMillion: 7.5 },
+  { prefix: "gemini-3.5-flash-lite", inputPerMillion: 0.3, outputPerMillion: 2.5 },
+  { prefix: "gemini-3.1-pro-preview", inputPerMillion: 2.0, outputPerMillion: 12.0 },
 ];
 
 export function estimateStepCostUsd(
