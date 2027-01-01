@@ -96,6 +96,16 @@ function buildInitialUserMessage(
   return sections.join("\n");
 }
 
+function addEstimatedCost(
+  current: number | null,
+  delta: number | null
+): number | null {
+  if (current === null || delta === null) {
+    return null;
+  }
+  return current + delta;
+}
+
 function getBudgetExhaustionReason(
   budget: BudgetState
 ): TerminationReason | null {
@@ -564,7 +574,10 @@ export async function runInspectLoop(params: {
     budget.stepsUsed = stepNumber;
     budget.inputTokens += response.inputTokens;
     budget.outputTokens += response.outputTokens;
-    budget.estimatedCostUsd += response.estimatedCostUsd;
+    budget.estimatedCostUsd = addEstimatedCost(
+      budget.estimatedCostUsd,
+      response.estimatedCostUsd
+    );
 
     observer?.onStepMetrics({
       step: stepNumber,
@@ -685,7 +698,10 @@ export async function runInspectLoop(params: {
 
     budget.inputTokens += synthResponse.inputTokens;
     budget.outputTokens += synthResponse.outputTokens;
-    budget.estimatedCostUsd += synthResponse.estimatedCostUsd;
+    budget.estimatedCostUsd = addEstimatedCost(
+      budget.estimatedCostUsd,
+      synthResponse.estimatedCostUsd
+    );
 
     observer?.onStepMetrics({
       step: budget.stepsUsed + 1,

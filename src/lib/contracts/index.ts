@@ -162,7 +162,7 @@ export const BudgetStateSchema = z.object({
   maxSteps: z.number().int().min(1).max(MAX_STEPS_HARD_CEILING),
   inputTokens: z.number().int().nonnegative(),
   outputTokens: z.number().int().nonnegative(),
-  estimatedCostUsd: z.number().nonnegative(),
+  estimatedCostUsd: z.number().nonnegative().nullable(),
   verifierRejections: z.number().int().nonnegative(),
 });
 export type BudgetState = z.infer<typeof BudgetStateSchema>;
@@ -189,7 +189,7 @@ export const XRayStepMetricsPayloadSchema = z.object({
   durationMs: z.number().nonnegative(),
   inputTokens: z.number().int().nonnegative(),
   outputTokens: z.number().int().nonnegative(),
-  estimatedCostUsd: z.number().nonnegative(),
+  estimatedCostUsd: z.number().nonnegative().nullable(),
   model: z.string().min(1),
 });
 export type XRayStepMetricsPayload = z.infer<typeof XRayStepMetricsPayloadSchema>;

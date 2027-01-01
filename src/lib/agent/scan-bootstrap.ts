@@ -6,21 +6,18 @@ import type {
   RepoTreeResult,
 } from "@/lib/github/client";
 
-const README_CANDIDATES = [
-  "README.md",
-  "readme.md",
-  "Readme.md",
-  "README.mdx",
-  "README",
-];
+const README_PATTERN = /^readme(\.(md|mdx|rst|txt))?$/i;
 
 const MANIFEST_CANDIDATES = [
   "package.json",
   "pyproject.toml",
   "Cargo.toml",
   "go.mod",
+  "deno.json",
+  "deno.jsonc",
   "pom.xml",
   "build.gradle",
+  "build.gradle.kts",
   "Gemfile",
   "composer.json",
 ];
@@ -45,6 +42,15 @@ export interface ScanBootstrapSuccess {
 }
 
 export type ScanBootstrapResult = ScanBootstrapSuccess | GitHubToolError;
+
+function pickRootReadme(authoritativePaths: ReadonlySet<string>): string | null {
+  for (const filePath of authoritativePaths) {
+    if (!filePath.includes("/") && README_PATTERN.test(filePath)) {
+      return filePath;
+    }
+  }
+  return null;
+}
 
 function pickFirstMatchingPath(
   authoritativePaths: ReadonlySet<string>,
@@ -122,7 +128,7 @@ export async function runScanBootstrap(params: {
   );
 
   const seedTargets = [
-    pickFirstMatchingPath(treeRes.data.authoritativePaths, README_CANDIDATES),
+    pickRootReadme(treeRes.data.authoritativePaths),
     pickFirstMatchingPath(treeRes.data.authoritativePaths, MANIFEST_CANDIDATES),
   ].filter((p): p is string => Boolean(p));
 

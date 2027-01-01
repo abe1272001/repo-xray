@@ -15,30 +15,66 @@ export interface ByokConfig {
   model: string;
 }
 
-export const DEFAULT_BYOK_MODELS: Record<ByokProvider, string> = {
+export const FALLBACK_BYOK_MODELS: Record<ByokProvider, string> = {
   anthropic: "claude-sonnet-4-5-20250929",
   openai: "gpt-4.1-mini",
   google: "gemini-2.5-flash",
 };
 
-/** Rough USD per 1M tokens used purely for client-side X-Ray cost telemetry. */
-const MODEL_COST_PER_MILLION: Record<
-  ByokProvider,
-  { input: number; output: number }
-> = {
-  anthropic: { input: 3.0, output: 15.0 },
-  openai: { input: 0.4, output: 1.6 },
-  google: { input: 0.3, output: 2.5 },
+const PROVIDER_DEFAULT_MODEL_ENV: Record<ByokProvider, string> = {
+  anthropic: "DEFAULT_ANTHROPIC_MODEL",
+  openai: "DEFAULT_OPENAI_MODEL",
+  google: "DEFAULT_GOOGLE_MODEL",
 };
 
-export function estimateStepCostUsd(
+export function getDefaultModelForProvider(
   provider: ByokProvider,
+  env: Record<string, string | undefined> = process.env
+): string {
+  const envKey = PROVIDER_DEFAULT_MODEL_ENV[provider];
+  const configured = env[envKey]?.trim();
+  return configured || FALLBACK_BYOK_MODELS[provider];
+}
+
+/**
+ * Optional reference USD pricing per 1M tokens matched by model prefix.
+ * Unknown/newer model IDs intentionally return null instead of guessing.
+ */
+const MODEL_PREFIX_PRICING: ReadonlyArray<{
+  prefix: string;
+  inputPerMillion: number;
+  outputPerMillion: number;
+}> = [
+  { prefix: "claude-opus-4", inputPerMillion: 15.0, outputPerMillion: 75.0 },
+  { prefix: "claude-sonnet-4", inputPerMillion: 3.0, outputPerMillion: 15.0 },
+  { prefix: "claude-3-5-haiku", inputPerMillion: 0.8, outputPerMillion: 4.0 },
+  { prefix: "claude-haiku-4", inputPerMillion: 1.0, outputPerMillion: 5.0 },
+  { prefix: "gpt-4.1-nano", inputPerMillion: 0.1, outputPerMillion: 0.4 },
+  { prefix: "gpt-4.1-mini", inputPerMillion: 0.4, outputPerMillion: 1.6 },
+  { prefix: "gpt-4.1", inputPerMillion: 2.0, outputPerMillion: 8.0 },
+  { prefix: "gpt-4o-mini", inputPerMillion: 0.15, outputPerMillion: 0.6 },
+  { prefix: "gpt-4o", inputPerMillion: 2.5, outputPerMillion: 10.0 },
+  { prefix: "gemini-2.5-flash-lite", inputPerMillion: 0.1, outputPerMillion: 0.4 },
+  { prefix: "gemini-2.5-flash", inputPerMillion: 0.3, outputPerMillion: 2.5 },
+  { prefix: "gemini-2.5-pro", inputPerMillion: 1.25, outputPerMillion: 10.0 },
+];
+
+export function estimateStepCostUsd(
+  model: string,
   inputTokens: number,
   outputTokens: number
-): number {
-  const pricing = MODEL_COST_PER_MILLION[provider];
+): number | null {
+  const normalized = model.trim().toLowerCase();
+  const match = MODEL_PREFIX_PRICING.find((entry) =>
+    normalized.startsWith(entry.prefix)
+  );
+  if (!match) {
+    return null;
+  }
   return (
-    (inputTokens * pricing.input + outputTokens * pricing.output) / 1_000_000
+    (inputTokens * match.inputPerMillion +
+      outputTokens * match.outputPerMillion) /
+    1_000_000
   );
 }
 
@@ -47,7 +83,8 @@ export function estimateStepCostUsd(
  * Never reads or writes credentials in agent.state, RunAgentInput, or logs.
  */
 export function extractByokConfigFromHeaders(
-  headers: Headers
+  headers: Headers,
+  env: Record<string, string | undefined> = process.env
 ): ByokConfig | null {
   const rawProvider = headers.get("x-byok-provider")?.trim().toLowerCase();
   const apiKey = headers.get("x-byok-key")?.trim();
@@ -65,11 +102,14 @@ export function extractByokConfigFromHeaders(
   return {
     provider: parsedProvider.data,
     apiKey,
-    model: rawModel || DEFAULT_BYOK_MODELS[parsedProvider.data],
+    model: rawModel || getDefaultModelForProvider(parsedProvider.data, env),
   };
 }
 
-export function redactSecrets(message: string, secrets: Array<string | undefined>): string {
+export function redactSecrets(
+  message: string,
+  secrets: Array<string | undefined>
+): string {
   let result = message;
   for (const secret of secrets) {
     if (secret && secret.length >= 6) {
@@ -91,7 +131,7 @@ export interface InspectStepResponse {
   text: string;
   inputTokens: number;
   outputTokens: number;
-  estimatedCostUsd: number;
+  estimatedCostUsd: number | null;
 }
 
 export interface InspectStepModel {
@@ -207,7 +247,7 @@ export function createAiSdkStepModel(config: ByokConfig): InspectStepModel {
         inputTokens,
         outputTokens,
         estimatedCostUsd: estimateStepCostUsd(
-          config.provider,
+          config.model,
           inputTokens,
           outputTokens
         ),
