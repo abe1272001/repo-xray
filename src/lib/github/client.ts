@@ -170,6 +170,19 @@ export function frameUntrustedRepoFile(
   ].join("\n");
 }
 
+/**
+ * Sorts repository paths breadth-first (shallowest depth first, then alphabetically)
+ * so root manifests, top-level configs, and workspace directories are never pushed
+ * out of the LLM preview window by deep nested trees like docs/ or examples/.
+ */
+export function sortPathsBreadthFirst(paths: Iterable<string>): string[] {
+  return Array.from(paths).sort((a, b) => {
+    const depthDiff = a.split("/").length - b.split("/").length;
+    if (depthDiff !== 0) return depthDiff;
+    return a.localeCompare(b);
+  });
+}
+
 function encodePathSegments(normalizedPath: string): string {
   return normalizedPath
     .split("/")
@@ -395,7 +408,7 @@ export function createGitHubReadOnlyClient(
         }
       }
 
-      const allPaths = Array.from(authoritativePaths);
+      const allPaths = sortPathsBreadthFirst(authoritativePaths);
       const result: RepoTreeResult = {
         commitSha,
         totalEntries: allPaths.length,

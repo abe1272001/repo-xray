@@ -3,6 +3,7 @@ import {
   clearGitHubClientCaches,
   createGitHubReadOnlyClient,
   isBinaryOrLockfilePath,
+  sortPathsBreadthFirst,
 } from "@/lib/github/client";
 
 function jsonResponse(
@@ -203,5 +204,19 @@ describe("createGitHubReadOnlyClient", () => {
       author: "abe1272001",
       message: "feat: first line",
     });
+  });
+
+  it("sorts llmTreePreview breadth-first so root manifests outrank deep nested paths", () => {
+    const sorted = sortPathsBreadthFirst([
+      "docs/a/b/c/deep.md",
+      "examples/a/index.ts",
+      "turbo.json",
+      "pnpm-workspace.yaml",
+      "packages/core/package.json",
+      ".github/workflows/ci.yml",
+    ]);
+
+    expect(sorted.slice(0, 2)).toEqual(["pnpm-workspace.yaml", "turbo.json"]);
+    expect(sorted[sorted.length - 1]).toBe("docs/a/b/c/deep.md");
   });
 });

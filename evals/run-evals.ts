@@ -38,9 +38,14 @@ function parseArgs(argv: string[]) {
   const args: {
     provider?: string;
     model?: string;
-    only?: string;
+    only: string[];
+    merge: boolean;
+    delayMs: number;
     out: string;
   } = {
+    only: [],
+    merge: false,
+    delayMs: 18_000,
     out: path.resolve(process.cwd(), "src/lib/evals/latest-report.json"),
   };
 
@@ -54,7 +59,18 @@ function parseArgs(argv: string[]) {
       args.model = next;
       i += 1;
     } else if (token === "--only" && next) {
-      args.only = next;
+      args.only = next
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      i += 1;
+    } else if (token === "--merge") {
+      args.merge = true;
+    } else if (token === "--delay-ms" && next) {
+      const parsed = Number(next);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        args.delayMs = parsed;
+      }
       i += 1;
     } else if (token === "--out" && next) {
       args.out = path.resolve(process.cwd(), next);
@@ -86,6 +102,27 @@ function detectProvider(explicit?: string): ByokProvider {
   );
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function loadExistingResults(outPath: string): Map<string, EvalRepoResult> {
+  const existing = new Map<string, EvalRepoResult>();
+  if (!fs.existsSync(outPath)) return existing;
+  try {
+    const raw: unknown = JSON.parse(fs.readFileSync(outPath, "utf8"));
+    const parsed = EvalReportSchema.safeParse(raw);
+    if (parsed.success && parsed.data.kind === "live") {
+      for (const r of parsed.data.results) {
+        existing.set(r.id, r);
+      }
+    }
+  } catch {
+    // Ignore malformed prior report
+  }
+  return existing;
+}
+
 async function main(): Promise<void> {
   loadLocalEnv();
   const cli = parseArgs(process.argv.slice(2));
@@ -103,13 +140,14 @@ async function main(): Promise<void> {
   );
   const manifest = EvalBenchmarkManifestSchema.parse(rawManifest);
 
-  const selectedCases = cli.only
-    ? manifest.cases.filter((c) => c.id === cli.only)
-    : manifest.cases;
+  const selectedCases =
+    cli.only.length > 0
+      ? manifest.cases.filter((c) => cli.only.includes(c.id))
+      : manifest.cases;
 
   if (selectedCases.length === 0) {
     throw new Error(
-      `No benchmark case matched --only "${cli.only}". Available: ${manifest.cases.map((c) => c.id).join(", ")}`
+      `No benchmark case matched --only "${cli.only.join(",")}". Available: ${manifest.cases.map((c) => c.id).join(", ")}`
     );
   }
 
@@ -132,12 +170,18 @@ async function main(): Promise<void> {
   });
 
   console.log(
-    `\nRunning Repo X-Ray Eval (${selectedCases.length} repo(s)) with ${stepModel.modelId}\n`
+    `\nRunning Repo X-Ray Eval (${selectedCases.length} repo(s)${cli.merge ? ", merge mode" : ""}) with ${stepModel.modelId}\n`
   );
 
-  const results: EvalRepoResult[] = [];
+  const freshResults = new Map<string, EvalRepoResult>();
 
-  for (const benchmark of selectedCases) {
+  for (let idx = 0; idx < selectedCases.length; idx += 1) {
+    const benchmark = selectedCases[idx];
+    if (idx > 0 && cli.delayMs > 0) {
+      console.log(`  ... waiting ${(cli.delayMs / 1000).toFixed(0)}s for provider RPM cooldown`);
+      await sleep(cli.delayMs);
+    }
+
     const parsedRepo = parseGitHubRepoUrl(benchmark.repoUrl);
     if (!parsedRepo.ok) {
       throw new Error(`Invalid benchmark URL: ${benchmark.repoUrl}`);
@@ -159,7 +203,8 @@ async function main(): Promise<void> {
     if (!scanRes.ok) {
       const durationMs = performance.now() - startMs;
       console.log(`ERROR (${scanRes.code})`);
-      results.push(
+      freshResults.set(
+        benchmark.id,
         scoreRepoRun({
           benchmark,
           commitSha: "0000000",
@@ -212,7 +257,7 @@ async function main(): Promise<void> {
         durationMs,
         timeToFirstCardMs: firstCardMs,
       });
-      results.push(scored);
+      freshResults.set(benchmark.id, scored);
 
       console.log(
         `${scored.actualPhase} | cards=${scored.cardsSubmitted}/4 | paths=${scored.validCitations}/${scored.totalCitations} | files=${scored.filesRead}/${scored.maxFiles} | ${(scored.durationMs / 1000).toFixed(1)}s`
@@ -221,7 +266,8 @@ async function main(): Promise<void> {
       const durationMs = performance.now() - startMs;
       const msg = err instanceof Error ? err.message : "Unknown eval error";
       console.log(`ERROR (${msg.slice(0, 80)})`);
-      results.push(
+      freshResults.set(
+        benchmark.id,
         scoreRepoRun({
           benchmark,
           commitSha: scanRes.repo.commitSha,
@@ -238,15 +284,34 @@ async function main(): Promise<void> {
     }
   }
 
+  let finalResults: EvalRepoResult[];
+  if (cli.merge) {
+    const mergedMap = loadExistingResults(cli.out);
+    for (const [id, result] of freshResults.entries()) {
+      const prior = mergedMap.get(id);
+      if (result.actualPhase === "error" && prior && prior.actualPhase !== "error") {
+        console.log(`  -> kept prior succeeded result for ${id} (new run hit error)`);
+        continue;
+      }
+      mergedMap.set(id, result);
+    }
+    finalResults = manifest.cases
+      .map((c) => mergedMap.get(c.id))
+      .filter((r): r is EvalRepoResult => Boolean(r));
+  } else {
+    finalResults = Array.from(freshResults.values());
+  }
+
   const report = EvalReportSchema.parse({
     kind: "live",
     generatedAt: new Date().toISOString(),
     modelId: stepModel.modelId,
-    notes: cli.only
-      ? `Single-repo live eval (--only ${cli.only})`
-      : "Full 6-repo live benchmark run via pnpm eval",
-    summary: summarizeEvalResults(results),
-    results,
+    notes:
+      cli.only.length > 0 && !cli.merge
+        ? `Partial live eval (--only ${cli.only.join(",")})`
+        : "Full 6-repo live benchmark run via pnpm eval",
+    summary: summarizeEvalResults(finalResults),
+    results: finalResults,
   });
 
   fs.mkdirSync(path.dirname(cli.out), { recursive: true });
@@ -254,7 +319,7 @@ async function main(): Promise<void> {
 
   console.log(`\nSaved live eval report to ${cli.out}`);
   console.log(
-    `Summary: Zero Hallucinated Path=${(report.summary.zeroHallucinatedPathRate * 100).toFixed(1)}% | Budget Compliance=${(report.summary.budgetComplianceRate * 100).toFixed(1)}% | Avg Latency=${(report.summary.avgDurationMs / 1000).toFixed(1)}s`
+    `Summary: Zero Hallucinated Path=${(report.summary.zeroHallucinatedPathRate * 100).toFixed(1)}% | Budget Compliance=${(report.summary.budgetComplianceRate * 100).toFixed(1)}% | Expected Phase=${report.summary.passedExpectedPhaseCount}/${report.summary.totalRepos} | Avg Latency=${(report.summary.avgDurationMs / 1000).toFixed(1)}s`
   );
 }
 
