@@ -224,8 +224,8 @@ function WorkspaceInner({ byok, onOpenByok }: WorkspaceInnerProps) {
   const didAutoPlayRef = useRef(false);
   useEffect(() => {
     if (didAutoPlayRef.current) return;
-    didAutoPlayRef.current = true;
     const initialId = window.setTimeout(() => {
+      didAutoPlayRef.current = true;
       playPresetFixture(PRESET_REPLAYS[0], 2);
     }, 80);
     return () => window.clearTimeout(initialId);
