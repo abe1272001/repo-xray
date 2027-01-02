@@ -193,11 +193,13 @@ async function main(): Promise<void> {
       `  -> ${benchmark.label} [${benchmark.budgetPreset}] ... `
     );
 
+    const repoAbort = AbortSignal.timeout(180_000);
     const scanRes = await runScanBootstrap({
       owner: parsedRepo.repo.owner,
       repo: parsedRepo.repo.name,
       client: githubClient,
       initialBudget: createInitialBudget(benchmark.budgetPreset),
+      signal: repoAbort,
     });
 
     if (!scanRes.ok) {
@@ -230,6 +232,7 @@ async function main(): Promise<void> {
         initialBudget: scanRes.budget,
         githubClient,
         model: stepModel,
+        signal: repoAbort,
         observer: {
           onToolCallStart() {},
           onToolCallResult() {},

@@ -36,6 +36,17 @@ function formatSec(ms: number | null): string {
 export default function EvalsPage() {
   const { summary, results } = report;
   const isLive = report.kind === "live";
+  const [reproProviderRaw, reproModelRaw] = report.modelId.includes("/")
+    ? report.modelId.split("/", 2)
+    : ["google", report.modelId];
+  const reproProvider = reproProviderRaw || "google";
+  const reproModel = reproModelRaw || report.modelId;
+  const reproEnvVar =
+    reproProvider === "anthropic"
+      ? "ANTHROPIC_API_KEY"
+      : reproProvider === "openai"
+        ? "OPENAI_API_KEY"
+        : "GOOGLE_GENERATIVE_AI_API_KEY";
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6">
@@ -326,10 +337,10 @@ export default function EvalsPage() {
         <CardContent className="space-y-2 px-4 font-mono text-xs">
           <pre className="overflow-x-auto rounded-lg border border-border bg-muted/40 p-3 text-foreground">
 {`# Run a single benchmark repo (fast & low quota)
-GOOGLE_GENERATIVE_AI_API_KEY=... pnpm eval --provider google --model gemini-3.5-flash-lite --only abe-dev
+${reproEnvVar}=... pnpm eval --provider ${reproProvider} --model ${reproModel} --only abe-dev
 
-# Run the full 6-repo benchmark suite
-GOOGLE_GENERATIVE_AI_API_KEY=... pnpm eval --provider google --model gemini-3.5-flash-lite`}
+# Run the full ${summary.totalRepos}-repo benchmark suite (omit --model to auto-select via models.dev)
+${reproEnvVar}=... pnpm eval --provider ${reproProvider} --model ${reproModel}`}
           </pre>
         </CardContent>
       </Card>
