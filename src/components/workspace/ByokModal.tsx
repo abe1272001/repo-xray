@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { KeyRound, ShieldCheck, Sparkles } from "lucide-react";
 import type { ByokProvider } from "@/lib/contracts";
 import type { CatalogModel, ModelCatalog } from "@/lib/agent/model-catalog";
+import { useLocale } from "@/lib/i18n/use-locale";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,6 +56,7 @@ export function ByokModal({
   onClear,
   onClose,
 }: ByokModalProps) {
+  const { t } = useLocale();
   const [draft, setDraft] = useState<ByokSettings>(value);
   const [catalogState, setCatalogState] = useState<{
     status: "loading" | "ready" | "error";
@@ -106,25 +108,25 @@ export function ByokModal({
         <DialogHeader className="pr-6 text-left">
           <DialogTitle className="flex items-center gap-2 text-base">
             <KeyRound className="size-4 shrink-0 text-emerald-500" />
-            <span>BYOK Settings</span>
+            <span>{t.byokTitle}</span>
           </DialogTitle>
           <DialogDescription className="text-xs leading-relaxed">
-            Your API key stays in browser memory only and travels via the{" "}
+            {t.byokDescBeforeKey}{" "}
             <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
               X-BYOK-Key
             </code>{" "}
-            HTTP header — never written to{" "}
+            {t.byokDescBetween}{" "}
             <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
               agent.state
             </code>
-            , storage, or server logs.
+            {t.byokDescAfterState}
           </DialogDescription>
         </DialogHeader>
 
         <div className="min-w-0 space-y-4 py-1">
           {/* Provider Segmented Tabs */}
           <div className="min-w-0 space-y-1.5">
-            <Label className="text-xs">LLM Provider</Label>
+            <Label className="text-xs">{t.byokProviderLabel}</Label>
             <Tabs
               value={draft.provider}
               onValueChange={handleProviderChange}
@@ -154,14 +156,14 @@ export function ByokModal({
           {/* Dynamic Model Select + Custom Override */}
           <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label className="text-xs">Model (Live via models.dev)</Label>
+              <Label className="text-xs">{t.byokModelLabel}</Label>
               <Badge variant="secondary" className="font-mono text-[11px]">
                 <Sparkles className="size-3" />
                 {loadingCatalog
-                  ? "loading..."
+                  ? t.byokCatalogLoading
                   : catalog?.source === "models.dev"
-                    ? `${providerModels.length} tool models`
-                    : "offline"}
+                    ? t.byokCatalogCount(providerModels.length)
+                    : t.byokCatalogOffline}
               </Badge>
             </div>
 
@@ -176,7 +178,7 @@ export function ByokModal({
                 }
               >
                 <SelectTrigger className="w-full min-w-0 overflow-hidden font-mono text-xs *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:flex-1 *:data-[slot=select-value]:truncate *:data-[slot=select-value]:text-left">
-                  <SelectValue placeholder="Auto-select latest model" />
+                  <SelectValue placeholder={t.byokModelAutoPlaceholder} />
                 </SelectTrigger>
                 <SelectContent
                   position="popper"
@@ -186,7 +188,7 @@ export function ByokModal({
                     value={AUTO_MODEL_SENTINEL}
                     className="font-mono text-xs leading-snug whitespace-normal break-words"
                   >
-                    Auto ({providerModels[0]?.id})
+                    {t.byokModelAutoOption(providerModels[0]?.id ?? "latest")}
                   </SelectItem>
                   {providerModels.map((m) => {
                     const priceTag = m.pricing
@@ -213,7 +215,7 @@ export function ByokModal({
               onChange={(e) =>
                 setDraft((prev) => ({ ...prev, model: e.target.value }))
               }
-              placeholder="Or type any custom Model ID (leave blank for auto)"
+              placeholder={t.byokCustomModelPlaceholder}
               className="font-mono text-base sm:text-xs"
             />
           </div>
@@ -221,7 +223,7 @@ export function ByokModal({
           {/* API Key */}
           <div className="min-w-0 space-y-1.5">
             <Label htmlFor="byok-api-key" className="text-xs">
-              API Key (Required for Live BYOK)
+              {t.byokApiKeyLabel}
             </Label>
             <Input
               id="byok-api-key"
@@ -245,7 +247,7 @@ export function ByokModal({
           {/* Optional GitHub Read-Only Token */}
           <div className="min-w-0 space-y-1.5">
             <Label htmlFor="byok-gh-token" className="text-xs">
-              Optional GitHub Read-Only Token (5,000 req/hr)
+              {t.byokGithubTokenLabel}
             </Label>
             <Input
               id="byok-gh-token"
@@ -255,17 +257,14 @@ export function ByokModal({
               onChange={(e) =>
                 setDraft((prev) => ({ ...prev, githubToken: e.target.value }))
               }
-              placeholder="github_pat_... (leave blank for 60 req/hr public API)"
+              placeholder={t.byokGithubTokenPlaceholder}
               className="font-mono text-base sm:text-xs"
             />
           </div>
 
           <div className="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-500" />
-            <span>
-              Refreshing this tab clears all keys immediately. Zero keys are
-              persisted.
-            </span>
+            <span>{t.byokMemoryNotice}</span>
           </div>
         </div>
 
@@ -280,7 +279,7 @@ export function ByokModal({
             }}
             className="w-full text-muted-foreground hover:text-destructive sm:w-auto"
           >
-            Clear Keys
+            {t.byokClearKeys}
           </Button>
           <div className="flex w-full items-center gap-2 sm:w-auto">
             <Button
@@ -290,7 +289,7 @@ export function ByokModal({
               onClick={onClose}
               className="flex-1 sm:flex-initial"
             >
-              Cancel
+              {t.byokCancel}
             </Button>
             <Button
               type="button"
@@ -306,7 +305,7 @@ export function ByokModal({
               }}
               className="flex-1 sm:flex-initial"
             >
-              Save in Memory
+              {t.byokSave}
             </Button>
           </div>
         </DialogFooter>

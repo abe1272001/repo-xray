@@ -327,6 +327,7 @@ export class RepoInspectorAgent extends AbstractAgent {
           initialBudget: scanRes.budget,
           githubClient,
           model: stepModel,
+          locale: parsedProps.data.locale,
           signal: abortController.signal,
           observer: {
             onToolCallStart: emitToolLifecycle,

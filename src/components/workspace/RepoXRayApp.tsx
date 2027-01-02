@@ -10,6 +10,7 @@ import {
   BarChart3,
   GitBranch,
   KeyRound,
+  Languages,
   Moon,
   Play,
   RotateCcw,
@@ -23,7 +24,9 @@ import {
   parseGitHubRepoUrl,
   type BudgetPreset,
 } from "@/lib/contracts";
+import { useLocale } from "@/lib/i18n/use-locale";
 import { PRESET_REPLAYS } from "@/lib/replays/fixtures";
+import { getPresetBadge, localizePresetCards } from "@/lib/replays/localize";
 import type { PlaybackSpeed, PresetReplayFixture } from "@/lib/replays/types";
 import {
   createInitialXRayStore,
@@ -122,6 +125,7 @@ function WorkspaceInner({
 }: WorkspaceInnerProps) {
   const { agent } = useAgent({ agentId: "repo_xray" });
   const { copilotkit } = useCopilotKit();
+  const { locale, t, toggleLocale } = useLocale();
 
   // Mode-isolated state so switching between Preset Replay and Live BYOK never loses results or clobbers inputs
   const [selectedPresetId, setSelectedPresetId] = useState<string>(
@@ -256,12 +260,12 @@ function WorkspaceInner({
         {
           type: EventType.RUN_ERROR,
           code: "ABORTED",
-          message: "Preset replay stopped by user.",
+          message: t.replayStoppedMessage,
         } as never,
         Date.now()
       );
     });
-  }, [clearReplayTimers]);
+  }, [clearReplayTimers, t.replayStoppedMessage]);
 
   const stopLiveRun = useCallback(() => {
     stopLiveClock();
@@ -357,7 +361,7 @@ function WorkspaceInner({
     }
 
     if (!agent) {
-      setInputError("CopilotKit agent is still initializing. Please try again.");
+      setInputError(t.agentInitializingError);
       return;
     }
 
@@ -397,7 +401,7 @@ function WorkspaceInner({
             {
               type: EventType.RUN_ERROR,
               code: "CLIENT_ERROR",
-              message: error.message || "Live agent request failed.",
+              message: error.message || t.liveRequestFailed,
             } as never,
             Date.now()
           )
@@ -413,6 +417,7 @@ function WorkspaceInner({
         forwardedProps: {
           repoUrl: parsed.repo.canonicalUrl,
           budgetPreset,
+          locale,
         },
       });
     } catch (err) {
@@ -447,6 +452,19 @@ function WorkspaceInner({
   const selectedFixture =
     PRESET_REPLAYS.find((p) => p.id === selectedPresetId) ?? PRESET_REPLAYS[0];
   const activeStore = mode === "live" ? liveStore : replayStore;
+  const displayedInspector = useMemo(() => {
+    if (mode !== "replay" || locale === "en") {
+      return activeStore.inspector;
+    }
+    return {
+      ...activeStore.inspector,
+      cards: localizePresetCards(
+        selectedPresetId,
+        activeStore.inspector.cards,
+        locale
+      ),
+    };
+  }, [activeStore.inspector, locale, mode, selectedPresetId]);
   const activeElapsed = mode === "live" ? liveElapsed : replayElapsed;
   const hasByokKey = Boolean(byok.apiKey);
 
@@ -471,8 +489,7 @@ function WorkspaceInner({
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Single-POST GitHub repo inspection with live X-Ray trace &amp;
-                  Zero Hallucinated Path verification.
+                  {t.brandSubtitle}
                 </p>
               </div>
             </div>
@@ -485,9 +502,9 @@ function WorkspaceInner({
               >
                 <TabsList className="w-full sm:w-fit">
                   <TabsTrigger value="replay" className="gap-1.5 text-xs">
-                    <span>Preset Replay</span>
+                    <span>{t.modeReplay}</span>
                     <span className="hidden font-mono text-[11px] text-muted-foreground sm:inline">
-                      Zero-Key
+                      {t.modeReplayHint}
                     </span>
                   </TabsTrigger>
                   <TabsTrigger value="live" className="gap-1.5 text-xs">
@@ -500,17 +517,30 @@ function WorkspaceInner({
                             : "bg-muted-foreground/50"
                       }`}
                     />
-                    <span>Live BYOK</span>
+                    <span>{t.modeLive}</span>
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <Button asChild variant="outline" size="sm" className="text-xs">
                   <Link href="/evals">
                     <BarChart3 className="size-3.5" />
-                    Evals
+                    {t.navEvals}
                   </Link>
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={toggleLocale}
+                  aria-label={t.toggleLocaleAria}
+                  title={t.toggleLocaleAria}
+                  className="px-2 font-mono text-xs"
+                >
+                  <Languages className="size-3.5" />
+                  <span>{locale === "zh-TW" ? "EN" : "繁中"}</span>
                 </Button>
 
                 <Button
@@ -518,8 +548,8 @@ function WorkspaceInner({
                   variant="outline"
                   size="icon-sm"
                   onClick={toggleTheme}
-                  aria-label="Toggle color theme"
-                  title="Toggle light / dark theme"
+                  aria-label={t.toggleThemeAria}
+                  title={t.toggleThemeTitle}
                 >
                   {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
                 </Button>
@@ -546,7 +576,8 @@ function WorkspaceInner({
                           : ""
                       }`}
                     >
-                      {preset.label} · {preset.badge}
+                      {preset.label} ·{" "}
+                      {getPresetBadge(preset.id, preset.badge, locale)}
                     </Button>
                   );
                 })}
@@ -567,7 +598,7 @@ function WorkspaceInner({
                         value={String(opt.value)}
                         className="px-2.5 font-mono text-xs"
                       >
-                        {opt.label}
+                        {opt.value === 0 ? t.speedInstant : opt.label}
                       </TabsTrigger>
                     ))}
                   </TabsList>
@@ -580,7 +611,7 @@ function WorkspaceInner({
                   onClick={() => playPresetFixture(selectedFixture, replaySpeed)}
                 >
                   <RotateCcw className="size-3.5" />
-                  Replay
+                  {t.btnReplay}
                 </Button>
 
                 <Button
@@ -591,7 +622,7 @@ function WorkspaceInner({
                   onClick={stopReplay}
                 >
                   <Square className="size-3.5" />
-                  Stop
+                  {t.btnStop}
                 </Button>
 
                 <Button
@@ -604,7 +635,7 @@ function WorkspaceInner({
                   }}
                   className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
                 >
-                  Try Live BYOK
+                  {t.btnTryLiveByok}
                   <ArrowRight className="size-3.5" />
                 </Button>
               </div>
@@ -615,14 +646,9 @@ function WorkspaceInner({
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-muted/30 p-3.5">
                   <div className="space-y-0.5 text-xs">
                     <div className="font-medium text-foreground">
-                      Add your own LLM API key to inspect any public GitHub repo
-                      live
+                      {t.liveBannerTitle}
                     </div>
-                    <p className="text-muted-foreground">
-                      Supports Anthropic, OpenAI, and Google Gemini (Free Tier
-                      available via Google AI Studio). Key stays in browser
-                      memory only.
-                    </p>
+                    <p className="text-muted-foreground">{t.liveBannerDesc}</p>
                   </div>
                   <Button
                     type="button"
@@ -631,7 +657,7 @@ function WorkspaceInner({
                     className="bg-emerald-600 text-white hover:bg-emerald-500"
                   >
                     <KeyRound className="size-3.5" />
-                    Configure BYOK Key
+                    {t.btnConfigureByok}
                   </Button>
                 </div>
               ) : (
@@ -649,8 +675,8 @@ function WorkspaceInner({
                           setLiveRepoInput(e.target.value);
                           setInputError(null);
                         }}
-                        placeholder="https://github.com/owner/repo or owner/repo"
-                        aria-label="GitHub repository URL"
+                        placeholder={t.repoInputPlaceholder}
+                        aria-label={t.repoInputAria}
                         className="h-9 pl-8 font-mono text-base sm:h-8 sm:text-xs"
                       />
                     </div>
@@ -672,10 +698,10 @@ function WorkspaceInner({
                               className="px-2 font-mono text-xs sm:px-2.5"
                             >
                               {preset.id === "quick"
-                                ? "Quick · 8"
+                                ? t.budgetQuick
                                 : preset.id === "standard"
-                                  ? "Standard · 12"
-                                  : "Deep · 20"}
+                                  ? t.budgetStandard
+                                  : t.budgetDeep}
                             </TabsTrigger>
                           ))}
                         </TabsList>
@@ -688,7 +714,7 @@ function WorkspaceInner({
                         className="bg-emerald-600 text-white hover:bg-emerald-500"
                       >
                         <Play className="size-3.5" />
-                        {liveStore.isRunning ? "Inspecting..." : "Inspect Live"}
+                        {liveStore.isRunning ? t.btnInspecting : t.btnInspectLive}
                       </Button>
 
                       <Button
@@ -699,7 +725,7 @@ function WorkspaceInner({
                         disabled={!liveStore.isRunning}
                       >
                         <Square className="size-3.5" />
-                        Stop
+                        {t.btnStop}
                       </Button>
                     </div>
                   </form>
@@ -712,7 +738,9 @@ function WorkspaceInner({
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-muted-foreground">Fill URL:</span>
+                      <span className="text-muted-foreground">
+                        {t.fillUrlLabel}
+                      </span>
                       {QUICK_LIVE_SAMPLES.map((sample) => (
                         <Button
                           key={sample.label}
@@ -758,10 +786,10 @@ function WorkspaceInner({
       >
         <TabsList className="grid w-full grid-cols-2">
           <TabsTrigger value="report" className="text-xs">
-            Audit Report (4 Cards)
+            {t.mobileTabReport}
           </TabsTrigger>
           <TabsTrigger value="xray" className="text-xs">
-            X-Ray Trace ({activeStore.traceItems.length})
+            {t.mobileTabXRay(activeStore.traceItems.length)}
           </TabsTrigger>
         </TabsList>
       </Tabs>
@@ -774,7 +802,7 @@ function WorkspaceInner({
           }`}
         >
           <AuditCardGrid
-            inspector={activeStore.inspector}
+            inspector={displayedInspector}
             isRunning={activeStore.isRunning}
           />
         </section>

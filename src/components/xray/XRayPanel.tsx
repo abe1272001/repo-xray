@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { BaseEvent } from "@ag-ui/core";
 import { Activity, Clock, ShieldAlert } from "lucide-react";
 import type { BudgetState } from "@/lib/contracts";
+import { useLocale } from "@/lib/i18n/use-locale";
 import type { TraceItem, TraceTone } from "@/lib/xray/event-reducer";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,6 +39,7 @@ export function XRayPanel({
   rawEvents,
   elapsedSec,
 }: XRayPanelProps) {
+  const { t } = useLocale();
   const [viewMode, setViewMode] = useState<"timeline" | "raw">("timeline");
 
   const filesPct = Math.min(
@@ -63,7 +65,7 @@ export function XRayPanel({
   const totalTokens = budget.inputTokens + budget.outputTokens;
   const costText =
     budget.estimatedCostUsd === null
-      ? "cost N/A"
+      ? t.xrayCostNA
       : `est. $${budget.estimatedCostUsd.toFixed(4)}`;
 
   return (
@@ -73,7 +75,7 @@ export function XRayPanel({
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 px-4">
           <CardTitle className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             <Activity className="size-3.5" />
-            <span>X-Ray Harness Budget</span>
+            <span>{t.xrayBudgetTitle}</span>
           </CardTitle>
           <span className="font-mono text-xs tabular-nums text-foreground">
             {totalTokens.toLocaleString()} tok · {costText}
@@ -84,7 +86,7 @@ export function XRayPanel({
           <div className="space-y-1.5">
             <div className="flex justify-between font-mono">
               <span className="text-muted-foreground">
-                Files Read ({budget.preset})
+                {t.xrayFilesRead(budget.preset)}
               </span>
               <span className="tabular-nums text-foreground">
                 {budget.filesRead} / {budget.maxFiles}
@@ -96,7 +98,7 @@ export function XRayPanel({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <div className="flex justify-between font-mono">
-                <span className="text-muted-foreground">Steps</span>
+                <span className="text-muted-foreground">{t.xraySteps}</span>
                 <span className="tabular-nums text-foreground">
                   {budget.stepsUsed} / {budget.maxSteps}
                 </span>
@@ -109,7 +111,7 @@ export function XRayPanel({
 
             <div className="space-y-1.5">
               <div className="flex justify-between font-mono">
-                <span className="text-muted-foreground">Chars</span>
+                <span className="text-muted-foreground">{t.xrayChars}</span>
                 <span className="tabular-nums text-foreground">
                   {Math.round(budget.charsRead / 1000)}k /{" "}
                   {Math.round(budget.maxCharsTotal / 1000)}k
@@ -125,7 +127,7 @@ export function XRayPanel({
           <div className="flex items-center justify-between border-t border-border pt-2.5 font-mono">
             <span className="inline-flex items-center gap-1.5 text-muted-foreground">
               <ShieldAlert className="size-3.5" />
-              <span>Path Verifier Rejects</span>
+              <span>{t.xrayVerifierRejects}</span>
             </span>
             <Badge
               variant="outline"
@@ -136,8 +138,8 @@ export function XRayPanel({
               }`}
             >
               {budget.verifierRejections > 0
-                ? `${budget.verifierRejections} caught & retried`
-                : "0 caught"}
+                ? t.xrayCaughtAndRetried(budget.verifierRejections)
+                : t.xrayZeroCaught}
             </Badge>
           </div>
         </CardContent>
@@ -148,7 +150,7 @@ export function XRayPanel({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
           <div className="flex items-center gap-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Execution Trace
+              {t.xrayTraceTitle}
             </h2>
             <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-muted-foreground">
               <Clock className="size-3" />
@@ -162,7 +164,7 @@ export function XRayPanel({
           >
             <TabsList className="h-7">
               <TabsTrigger value="timeline" className="px-2 text-xs">
-                Timeline
+                {t.xrayTabTimeline}
               </TabsTrigger>
               <TabsTrigger value="raw" className="px-2 font-mono text-xs">
                 AG-UI ({rawEvents.length})
@@ -175,8 +177,7 @@ export function XRayPanel({
           <div className="max-h-[560px] divide-y divide-border overflow-y-auto">
             {traceItems.length === 0 ? (
               <div className="p-4 font-mono text-xs text-muted-foreground">
-                Run a Preset Replay or Live BYOK inspection to stream AG-UI 1.0
-                events...
+                {t.xrayEmptyTimeline}
               </div>
             ) : (
               traceItems.map((item) => (
@@ -220,9 +221,7 @@ export function XRayPanel({
         ) : (
           <div className="max-h-[560px] space-y-2 overflow-y-auto bg-muted/30 p-3 font-mono text-xs">
             {rawEvents.length === 0 ? (
-              <div className="text-muted-foreground">
-                No AG-UI events emitted yet.
-              </div>
+              <div className="text-muted-foreground">{t.xrayEmptyRaw}</div>
             ) : (
               rawEvents.map((ev, idx) => (
                 <pre

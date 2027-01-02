@@ -5,6 +5,7 @@ import {
   type BudgetState,
   type InspectionDimension,
   type RepoIdentity,
+  type ReportLocale,
   type RunPhase,
   type TerminationReason,
   type XRayStepMetricsPayload,
@@ -46,7 +47,7 @@ export interface InspectLoopResult {
   budget: BudgetState;
 }
 
-const SYSTEM_PROMPT = [
+const BASE_SYSTEM_PROMPT = [
   "You are Repo X-Ray, a read-only GitHub repository health & onboarding inspector.",
   "Your goal is to inspect the repository and submit 4 verified audit cards via submitAuditCard:",
   "  1. architecture (Architecture & Entrypoints)",
@@ -64,6 +65,20 @@ const SYSTEM_PROMPT = [
   "- If something is missing (e.g. no tests/CI) or cannot be read due to budget limits, report it honestly in gaps[].",
   "- Stop calling read tools as soon as you have enough evidence to submit all 4 cards.",
 ].join("\n");
+
+export function buildInspectSystemPrompt(locale: ReportLocale = "en"): string {
+  if (locale === "zh-TW") {
+    return [
+      BASE_SYSTEM_PROMPT,
+      "",
+      "OUTPUT LANGUAGE (MANDATORY):",
+      "- Write every card's `title`, `headline`, `findings[].claim`, and `gaps[]` in natural Traditional Chinese (Taiwan / 繁體中文).",
+      "- Keep technical terms, package names, framework names, API identifiers, and verbatim repository file paths in original English.",
+      "- Keep enum fields (`dimension`, `severity`, `status`) strictly matching the tool schema values.",
+    ].join("\n");
+  }
+  return BASE_SYSTEM_PROMPT;
+}
 
 function buildInitialUserMessage(
   repo: RepoIdentity,
@@ -143,11 +158,21 @@ export async function runInspectLoop(params: {
   initialBudget: BudgetState;
   githubClient: GitHubReadOnlyClient;
   model: InspectStepModel;
+  locale?: ReportLocale;
   observer?: InspectLoopObserver;
   signal?: AbortSignal;
 }): Promise<InspectLoopResult> {
-  const { repo, tree, seedFiles, githubClient, model, observer, signal } =
-    params;
+  const {
+    repo,
+    tree,
+    seedFiles,
+    githubClient,
+    model,
+    locale = "en",
+    observer,
+    signal,
+  } = params;
+  const systemPrompt = buildInspectSystemPrompt(locale);
 
   const budget: BudgetState = { ...params.initialBudget };
   const readFiles = new Set<string>(params.readFiles);
@@ -573,7 +598,7 @@ export async function runInspectLoop(params: {
     const stepNumber = budget.stepsUsed + 1;
     const stepStart = performance.now();
     const response = await model.invokeStep({
-      system: SYSTEM_PROMPT,
+      system: systemPrompt,
       messages,
       allowReadTools: true,
       signal,
@@ -703,7 +728,7 @@ export async function runInspectLoop(params: {
 
     const synthStart = performance.now();
     const synthResponse = await model.invokeStep({
-      system: SYSTEM_PROMPT,
+      system: systemPrompt,
       messages,
       allowReadTools: false,
       signal,

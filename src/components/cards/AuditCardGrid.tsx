@@ -11,9 +11,9 @@ import {
 } from "lucide-react";
 import {
   INSPECTION_DIMENSIONS,
-  type InspectionDimension,
   type InspectorState,
 } from "@/lib/contracts";
+import { useLocale } from "@/lib/i18n/use-locale";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -23,19 +23,13 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-const DIMENSION_LABELS: Record<InspectionDimension, string> = {
-  architecture: "Architecture & Entrypoints",
-  dependencies: "Dependencies & Tooling",
-  docs_config: "Docs & Config",
-  testing_ci: "Testing & CI",
-};
-
 interface AuditCardGridProps {
   inspector: InspectorState;
   isRunning: boolean;
 }
 
 export function AuditCardGrid({ inspector, isRunning }: AuditCardGridProps) {
+  const { t } = useLocale();
   const { phase, repo, cards, errorMessage, terminationReason } = inspector;
 
   let totalVerifiedPaths = 0;
@@ -107,15 +101,13 @@ export function AuditCardGrid({ inspector, isRunning }: AuditCardGridProps) {
                 <span className="truncate">
                   {repo.owner}/{repo.name} @ {repo.commitSha.slice(0, 7)}
                   {repo.primaryLanguage ? ` · ${repo.primaryLanguage}` : ""} ·{" "}
-                  {repo.totalTreeEntries.toLocaleString()} paths
+                  {repo.totalTreeEntries.toLocaleString()} {t.pathsCountSuffix}
                 </span>
                 <ExternalLink className="size-3 shrink-0" />
               </a>
             ) : (
               <span className="font-mono text-xs text-muted-foreground">
-                {isRunning
-                  ? "Fetching pinned repo tree via GitHub REST API..."
-                  : "Pick a Preset Replay or switch to Live BYOK."}
+                {isRunning ? t.repoFetchingHint : t.repoIdleHint}
               </span>
             )}
           </div>
@@ -123,7 +115,7 @@ export function AuditCardGrid({ inspector, isRunning }: AuditCardGridProps) {
           <div className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
             <ShieldCheck className="size-3.5 text-emerald-500" />
             <span>
-              Zero Hallucinated Paths: {totalVerifiedPaths} /{" "}
+              {t.zeroHallucinatedPathsLabel}: {totalVerifiedPaths} /{" "}
               {totalVerifiedPaths}
               {totalVerifiedPaths > 0 ? " (100%)" : ""}
             </span>
@@ -135,17 +127,14 @@ export function AuditCardGrid({ inspector, isRunning }: AuditCardGridProps) {
       {phase === "budget_exhausted" && (
         <div className="space-y-1 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs">
           <div className="flex items-center gap-1.5 font-mono font-semibold text-amber-700 dark:text-amber-300">
-            <AlertTriangle className="size-3.5" />
+            <AlertTriangle className="size-3.5 shrink-0" />
             <span>
-              TERMINAL STATE: budget_exhausted (
+              {t.bannerBudgetExhaustedPrefix} (
               {terminationReason ?? "ceiling reached"})
             </span>
           </div>
           <p className="text-amber-900/80 dark:text-amber-200/80">
-            Read tools were disabled at the budget ceiling. The agent ran 1
-            synthesis-only pass from already-collected evidence and recorded
-            uninspected areas under <strong>Gaps</strong> instead of fabricating
-            claims.
+            {t.bannerBudgetExhaustedBody}
           </p>
         </div>
       )}
@@ -153,12 +142,11 @@ export function AuditCardGrid({ inspector, isRunning }: AuditCardGridProps) {
       {phase === "cancelled" && (
         <div className="space-y-1 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-xs">
           <div className="flex items-center gap-1.5 font-mono font-semibold text-rose-700 dark:text-rose-300">
-            <XCircle className="size-3.5" />
-            <span>RUN CANCELLED BY USER</span>
+            <XCircle className="size-3.5 shrink-0" />
+            <span>{t.bannerCancelledTitle}</span>
           </div>
           <p className="text-rose-900/80 dark:text-rose-200/80">
-            {errorMessage ??
-              "Aborted client stream and notified server Cancel API. Previously verified cards remain visible below."}
+            {errorMessage ?? t.bannerCancelledFallback}
           </p>
         </div>
       )}
@@ -166,11 +154,11 @@ export function AuditCardGrid({ inspector, isRunning }: AuditCardGridProps) {
       {phase === "error" && (
         <div className="space-y-1 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-xs">
           <div className="flex items-center gap-1.5 font-mono font-semibold text-rose-700 dark:text-rose-300">
-            <XCircle className="size-3.5" />
-            <span>RUN ERROR</span>
+            <XCircle className="size-3.5 shrink-0" />
+            <span>{t.bannerErrorTitle}</span>
           </div>
           <p className="text-rose-900/80 dark:text-rose-200/80">
-            {errorMessage ?? "An unexpected error occurred during inspection."}
+            {errorMessage ?? t.bannerErrorFallback}
           </p>
         </div>
       )}
@@ -184,10 +172,10 @@ export function AuditCardGrid({ inspector, isRunning }: AuditCardGridProps) {
               <Card key={dim} className="gap-3 py-4 opacity-70">
                 <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 px-4">
                   <CardTitle className="text-xs font-semibold">
-                    {DIMENSION_LABELS[dim]}
+                    {t.dimensions[dim]}
                   </CardTitle>
                   <Badge variant="outline" className="font-mono text-[11px]">
-                    {isRunning ? "inspecting..." : "pending"}
+                    {isRunning ? t.cardInspecting : t.cardPending}
                   </Badge>
                 </CardHeader>
                 <CardContent className="space-y-2 px-4">
@@ -226,7 +214,7 @@ export function AuditCardGrid({ inspector, isRunning }: AuditCardGridProps) {
                         variant="outline"
                         className="border-amber-500/40 font-mono text-[11px] text-amber-700 dark:text-amber-300"
                       >
-                        partial
+                        {t.cardPartial}
                       </Badge>
                     )}
                     <Badge
@@ -256,7 +244,7 @@ export function AuditCardGrid({ inspector, isRunning }: AuditCardGridProps) {
                             href={ev.githubUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            title={`Verified via ${ev.verifiedBy} against pinned SHA`}
+                            title={t.evidenceTitle(ev.verifiedBy)}
                             className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-muted/50 px-2 py-0.5 font-mono text-xs text-sky-600 transition hover:border-sky-500/60 hover:bg-muted dark:text-sky-400"
                           >
                             <FileCheck2 className="size-3 shrink-0 text-emerald-500" />
@@ -276,7 +264,7 @@ export function AuditCardGrid({ inspector, isRunning }: AuditCardGridProps) {
                 {card.gaps.length > 0 && (
                   <div className="space-y-1 border-t border-border pt-2.5">
                     <div className="font-mono text-xs font-medium text-amber-600 dark:text-amber-400">
-                      Gaps / Not Verified
+                      {t.cardGapsTitle}
                     </div>
                     {card.gaps.map((gap, idx) => (
                       <p

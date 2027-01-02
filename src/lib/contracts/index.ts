@@ -205,9 +205,13 @@ export type XRayVerifierRejectPayload = z.infer<
   typeof XRayVerifierRejectPayloadSchema
 >;
 
+export const ReportLocaleSchema = z.enum(["en", "zh-TW"]);
+export type ReportLocale = z.infer<typeof ReportLocaleSchema>;
+
 export const RunForwardedPropsSchema = z.object({
   repoUrl: z.string().min(1),
   budgetPreset: BudgetPresetSchema.default("standard"),
+  locale: ReportLocaleSchema.default("en"),
 });
 export type RunForwardedProps = z.infer<typeof RunForwardedPropsSchema>;
 
