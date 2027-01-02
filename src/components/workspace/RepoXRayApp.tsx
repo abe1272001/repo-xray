@@ -379,6 +379,7 @@ function WorkspaceInner({
 
     const sub = runAgentInstance.subscribe({
       onEvent({ event }: { event: BaseEvent }) {
+        if (liveRunIdRef.current !== runId) return;
         setLiveStore((prev) => reduceAgUiEvent(prev, event, Date.now()));
         if (
           event.type === EventType.RUN_FINISHED ||
@@ -391,10 +392,9 @@ function WorkspaceInner({
         }
       },
       onRunFailed({ error }: { error: Error }) {
+        if (liveRunIdRef.current !== runId) return;
         stopLiveClock();
-        if (liveRunIdRef.current === runId) {
-          liveRunIdRef.current = null;
-        }
+        liveRunIdRef.current = null;
         setLiveStore((prev) =>
           reduceAgUiEvent(
             prev,
@@ -421,10 +421,9 @@ function WorkspaceInner({
         },
       });
     } catch (err) {
+      if (liveRunIdRef.current !== runId) return;
       stopLiveClock();
-      if (liveRunIdRef.current === runId) {
-        liveRunIdRef.current = null;
-      }
+      liveRunIdRef.current = null;
       const msg =
         err instanceof Error ? err.message : "Failed to run live inspection.";
       setLiveStore((prev) =>

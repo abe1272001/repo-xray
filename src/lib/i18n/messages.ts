@@ -38,7 +38,7 @@ export interface UiMessages {
   repoFetchingHint: string;
   repoIdleHint: string;
   pathsCountSuffix: string;
-  zeroHallucinatedPathsLabel: string;
+  verifiedCitationsLabel: (count: number) => string;
   bannerBudgetExhaustedPrefix: string;
   bannerBudgetExhaustedBody: string;
   bannerCancelledTitle: string;
@@ -103,7 +103,7 @@ export interface UiMessages {
     avgFiles: number
   ) => string;
   evalsKpiGrounding: string;
-  evalsKpiGroundingDesc: string;
+  evalsKpiGroundingDesc: (backed: number, total: number) => string;
   evalsKpiLatencyCost: string;
   evalsBreakdownTitle: (count: number) => string;
   evalsExpectedPrefix: string;
@@ -164,7 +164,10 @@ export const MESSAGES: Record<Locale, UiMessages> = {
     repoFetchingHint: "Fetching pinned repo tree via GitHub REST API...",
     repoIdleHint: "Pick a Preset Replay or switch to Live BYOK.",
     pathsCountSuffix: "paths",
-    zeroHallucinatedPathsLabel: "Zero Hallucinated Paths",
+    verifiedCitationsLabel: (count) =>
+      count > 0
+        ? `${count} verified path citations (100% in pinned SHA)`
+        : "0 verified path citations yet",
     bannerBudgetExhaustedPrefix: "TERMINAL STATE: budget_exhausted",
     bannerBudgetExhaustedBody:
       "Read tools were disabled at the budget ceiling. The agent ran 1 synthesis-only pass from already-collected evidence and recorded uninspected areas under Gaps instead of fabricating claims.",
@@ -228,14 +231,15 @@ export const MESSAGES: Record<Locale, UiMessages> = {
       "Showing baseline sample report (not a live CI run)",
     evalsSampleNoticeFallback:
       "Run `pnpm eval` locally with your own API key to replace src/lib/evals/latest-report.json with verified live metrics.",
-    evalsKpiZeroHallucination: "Zero Hallucinated Path Rate",
+    evalsKpiZeroHallucination: "Post-Verifier Path Invariant",
     evalsKpiZeroHallucinationDesc: (rejects) =>
-      `Hard gate: 100% of cited paths exist in pinned SHA tree · ${rejects} self-repaired catches`,
-    evalsKpiBudgetCompliance: "Budget & Phase Compliance",
+      `Mechanical gate: 100% of published paths exist in pinned SHA · ${rejects} verifier rejects intercepted`,
+    evalsKpiBudgetCompliance: "Budget Ceiling Compliance",
     evalsKpiBudgetComplianceDesc: (passed, total, avgFiles) =>
-      `${passed}/${total} matched expected terminal state · avg ${avgFiles} files read`,
-    evalsKpiGrounding: "File-Backed Grounding",
-    evalsKpiGroundingDesc: "Findings backed by readFile / workflow evidence",
+      `Expected phase matched: ${passed}/${total} · avg ${avgFiles} files read`,
+    evalsKpiGrounding: "File-Backed Grounding (Macro Avg)",
+    evalsKpiGroundingDesc: (backed, total) =>
+      `${backed}/${total} findings (${total > 0 ? Math.round((backed / total) * 100) : 0}% micro) backed by readFile / workflow`,
     evalsKpiLatencyCost: "Avg Latency & Total Cost",
     evalsBreakdownTitle: (count) => `Benchmark Breakdown (${count} Repositories)`,
     evalsExpectedPrefix: "expected",
@@ -294,7 +298,10 @@ export const MESSAGES: Record<Locale, UiMessages> = {
     repoFetchingHint: "正在透過 GitHub REST API 抓取鎖定 SHA 的檔案樹...",
     repoIdleHint: "選擇一個 Preset Replay 體驗，或切換到 Live BYOK 即時分析。",
     pathsCountSuffix: "個路徑",
-    zeroHallucinatedPathsLabel: "Zero Hallucinated Paths",
+    verifiedCitationsLabel: (count) =>
+      count > 0
+        ? `已驗證引用路徑：${count} 個（100% 存在於鎖定 SHA）`
+        : "尚未有已驗證引用路徑",
     bannerBudgetExhaustedPrefix: "終止狀態：budget_exhausted",
     bannerBudgetExhaustedBody:
       "已達讀檔預算上限，系統自動停用讀取工具並改以已蒐集證據執行 1 次彙整（synthesis），未檢視區域誠實記錄在 Gaps 中，不杜撰結論。",
@@ -354,14 +361,15 @@ export const MESSAGES: Record<Locale, UiMessages> = {
     evalsSampleNoticeTitle: "目前顯示的是基準範例報告（非線上實跑）",
     evalsSampleNoticeFallback:
       "可在本機帶自己的 API Key 執行 `pnpm eval` 以更新 src/lib/evals/latest-report.json。",
-    evalsKpiZeroHallucination: "Zero Hallucinated Path 合規率",
+    evalsKpiZeroHallucination: "事後路徑驗證不變量 (Post-Verifier)",
     evalsKpiZeroHallucinationDesc: (rejects) =>
-      `硬性門檻：100% 引用路徑存在於鎖定 SHA 樹中 · 現場攔截並自我修正 ${rejects} 次`,
-    evalsKpiBudgetCompliance: "預算與狀態機合規率",
+      `機械門檻保證輸出 100% 路徑存在於鎖定 SHA · 本輪攔截 ${rejects} 次違規提交`,
+    evalsKpiBudgetCompliance: "預算上限合規率",
     evalsKpiBudgetComplianceDesc: (passed, total, avgFiles) =>
-      `${passed}/${total} 符合預期終止狀態 · 平均僅讀 ${avgFiles} 個檔案`,
-    evalsKpiGrounding: "檔案證據落地率 (Grounding)",
-    evalsKpiGroundingDesc: "結論由實際 readFile / workflow 證據支撐的比例",
+      `符合預期終止態：${passed}/${total} · 平均僅讀 ${avgFiles} 個檔案`,
+    evalsKpiGrounding: "檔案證據落地率（Macro 平均）",
+    evalsKpiGroundingDesc: (backed, total) =>
+      `${backed}/${total} 條結論（Micro ${total > 0 ? Math.round((backed / total) * 100) : 0}%）具 readFile / workflow 證據`,
     evalsKpiLatencyCost: "平均耗時與總成本",
     evalsBreakdownTitle: (count) => `各 Repo 評測明細（共 ${count} 個）`,
     evalsExpectedPrefix: "預期",

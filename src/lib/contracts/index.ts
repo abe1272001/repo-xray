@@ -75,6 +75,7 @@ export const TerminationReasonSchema = z.enum([
   "budget_files_exhausted",
   "budget_steps_exhausted",
   "budget_chars_exhausted",
+  "budget_time_exhausted",
   "stalled",
   "cancelled",
   "error",

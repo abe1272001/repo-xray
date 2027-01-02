@@ -159,6 +159,8 @@ export async function runInspectLoop(params: {
   githubClient: GitHubReadOnlyClient;
   model: InspectStepModel;
   locale?: ReportLocale;
+  /** Optional wall-clock deadline (ms from loop start) to trigger graceful synthesis before platform timeout. */
+  deadlineMs?: number;
   observer?: InspectLoopObserver;
   signal?: AbortSignal;
 }): Promise<InspectLoopResult> {
@@ -169,18 +171,28 @@ export async function runInspectLoop(params: {
     githubClient,
     model,
     locale = "en",
+    deadlineMs,
     observer,
     signal,
   } = params;
   const systemPrompt = buildInspectSystemPrompt(locale);
+  const deadlineAtMs =
+    typeof deadlineMs === "number" && deadlineMs > 0
+      ? Date.now() + deadlineMs
+      : null;
 
   const budget: BudgetState = { ...params.initialBudget };
   const readFiles = new Set<string>(params.readFiles);
   const readFileContents = new Map<string, ReadFileResult>(
     seedFiles.map((f) => [f.path, f])
   );
+  const fileLineCounts = new Map<string, number>(
+    seedFiles.map((f) => [f.path, f.rawContent.split("\n").length])
+  );
   const workflowPaths = new Set<string>();
   const cards: Partial<Record<InspectionDimension, AuditCard>> = {};
+  let fetchedWorkflows = false;
+  let fetchedCommits = false;
 
   const messages: ModelMessage[] = [
     {
@@ -216,10 +228,20 @@ export async function runInspectLoop(params: {
       observer?.onToolCallStart(tc.toolCallId, tc.toolName, tc.input);
     }
 
-    // Reserve file-read slots deterministically before concurrent execution
-    const readCallIndices = new Map<string, { allowed: boolean; cached?: ReadFileResult; path: string }>();
+    // Reserve both file-count AND character slots atomically before concurrent execution
+    const readCallIndices = new Map<
+      string,
+      {
+        allowed: boolean;
+        cached?: ReadFileResult;
+        path: string;
+        normalizedPath: string;
+        allocatedMaxChars: number;
+      }
+    >();
     let reservedFiles = budget.filesRead;
-    const pendingPathsInBatch = new Set<string>();
+    let reservedChars = budget.charsRead;
+    const pendingPathsInBatch = new Map<string, number>();
 
     for (const tc of toolCalls) {
       if (tc.toolName !== "readFile") continue;
@@ -237,7 +259,9 @@ export async function runInspectLoop(params: {
         readCallIndices.set(tc.toolCallId, {
           allowed: true,
           cached,
-          path: normalized,
+          path: rawPath,
+          normalizedPath: normalized,
+          allocatedMaxChars: cached.returnedChars,
         });
         continue;
       }
@@ -246,17 +270,30 @@ export async function runInspectLoop(params: {
         readCallIndices.set(tc.toolCallId, {
           allowed: false,
           path: rawPath,
+          normalizedPath: normalized,
+          allocatedMaxChars: 0,
         });
         continue;
       }
 
-      if (
-        reservedFiles >= budget.maxFiles ||
-        budget.charsRead >= budget.maxCharsTotal
-      ) {
+      // Reuse reservation if the same path is requested multiple times in one batch
+      if (normalized && pendingPathsInBatch.has(normalized)) {
+        readCallIndices.set(tc.toolCallId, {
+          allowed: true,
+          path: rawPath,
+          normalizedPath: normalized,
+          allocatedMaxChars: pendingPathsInBatch.get(normalized)!,
+        });
+        continue;
+      }
+
+      const availableChars = Math.max(0, budget.maxCharsTotal - reservedChars);
+      if (reservedFiles >= budget.maxFiles || availableChars === 0) {
         readCallIndices.set(tc.toolCallId, {
           allowed: false,
           path: rawPath,
+          normalizedPath: normalized,
+          allocatedMaxChars: 0,
         });
         if (!budgetExhaustedReason) {
           budgetExhaustedReason =
@@ -267,21 +304,30 @@ export async function runInspectLoop(params: {
         continue;
       }
 
-      // Only count valid, non-duplicate paths against the reservation
-      if (
-        normalized &&
-        tree.authoritativePaths.has(normalized) &&
-        !pendingPathsInBatch.has(normalized)
-      ) {
+      const allocatedMaxChars = Math.min(
+        budget.maxCharsPerFile,
+        availableChars
+      );
+
+      // Only count valid, non-duplicate paths against the atomic reservation
+      if (normalized && tree.authoritativePaths.has(normalized)) {
         reservedFiles += 1;
-        pendingPathsInBatch.add(normalized);
+        reservedChars += allocatedMaxChars;
+        pendingPathsInBatch.set(normalized, allocatedMaxChars);
       }
 
       readCallIndices.set(tc.toolCallId, {
         allowed: true,
         path: rawPath,
+        normalizedPath: normalized,
+        allocatedMaxChars,
       });
     }
+
+    const inBatchReadPromises = new Map<
+      string,
+      ReturnType<GitHubReadOnlyClient["readFile"]>
+    >();
 
     const executed = await Promise.all(
       toolCalls.map(async (tc) => {
@@ -293,7 +339,7 @@ export async function runInspectLoop(params: {
             const payload = {
               ok: false,
               code: "BUDGET_EXCEEDED",
-              message: `File-read budget reached (${budget.filesRead}/${budget.maxFiles} files). Synthesize remaining cards from existing evidence.`,
+              message: `Read budget reached (${budget.filesRead}/${budget.maxFiles} files, ${budget.charsRead}/${budget.maxCharsTotal} chars). Synthesize remaining cards from existing evidence.`,
             };
             observer?.onToolCallResult(
               tc.toolCallId,
@@ -323,35 +369,22 @@ export async function runInspectLoop(params: {
             };
           }
 
-          const remainingChars = Math.max(
-            0,
-            budget.maxCharsTotal - budget.charsRead
-          );
-          if (remainingChars === 0) {
-            budgetExhaustedReason = "budget_chars_exhausted";
-            const payload = {
-              ok: false,
-              code: "BUDGET_EXCEEDED",
-              message: "Total character read ceiling reached.",
-            };
-            observer?.onToolCallResult(
-              tc.toolCallId,
-              "BLOCKED: BUDGET_EXCEEDED (chars ceiling)",
-              Math.round(performance.now() - start),
-              "error"
-            );
-            return { toolCallId: tc.toolCallId, toolName: tc.toolName, output: payload };
+          const dedupKey = plan.normalizedPath || plan.path;
+          let readPromise = inBatchReadPromises.get(dedupKey);
+          if (!readPromise) {
+            readPromise = githubClient.readFile({
+              owner: repo.owner,
+              repo: repo.name,
+              commitSha: repo.commitSha,
+              path: plan.path,
+              authoritativePaths: tree.authoritativePaths,
+              maxChars: plan.allocatedMaxChars,
+              signal,
+            });
+            inBatchReadPromises.set(dedupKey, readPromise);
           }
 
-          const res = await githubClient.readFile({
-            owner: repo.owner,
-            repo: repo.name,
-            commitSha: repo.commitSha,
-            path: plan.path,
-            authoritativePaths: tree.authoritativePaths,
-            maxChars: Math.min(budget.maxCharsPerFile, remainingChars),
-            signal,
-          });
+          const res = await readPromise;
 
           const latency = Math.round(performance.now() - start);
           if (!res.ok) {
@@ -367,8 +400,15 @@ export async function runInspectLoop(params: {
           if (!readFiles.has(res.data.path)) {
             readFiles.add(res.data.path);
             readFileContents.set(res.data.path, res.data);
+            fileLineCounts.set(
+              res.data.path,
+              res.data.rawContent.split("\n").length
+            );
             budget.filesRead = Math.min(budget.maxFiles, budget.filesRead + 1);
-            budget.charsRead += res.data.returnedChars;
+            budget.charsRead = Math.min(
+              budget.maxCharsTotal,
+              budget.charsRead + res.data.returnedChars
+            );
             newEvidenceCount += 1;
           }
 
@@ -412,7 +452,10 @@ export async function runInspectLoop(params: {
           for (const wf of res.data) {
             workflowPaths.add(wf.path);
           }
-          newEvidenceCount += 1;
+          if (!fetchedWorkflows) {
+            fetchedWorkflows = true;
+            newEvidenceCount += 1;
+          }
           observer?.onToolCallResult(
             tc.toolCallId,
             `${res.data.length} workflow(s) found`,
@@ -457,7 +500,10 @@ export async function runInspectLoop(params: {
             return { toolCallId: tc.toolCallId, toolName: tc.toolName, output: res };
           }
 
-          newEvidenceCount += 1;
+          if (!fetchedCommits) {
+            fetchedCommits = true;
+            newEvidenceCount += 1;
+          }
           observer?.onToolCallResult(
             tc.toolCallId,
             `${res.data.length} recent commit(s)`,
@@ -477,12 +523,17 @@ export async function runInspectLoop(params: {
           authoritativePaths: tree.authoritativePaths,
           readFiles,
           workflowPaths,
+          fileLineCounts,
         });
         const latency = Math.round(performance.now() - start);
 
         if (!verified.ok) {
           budget.verifierRejections += 1;
-          const sig = `${verified.workOrder.dimension ?? "unknown"}:${verified.workOrder.invalidPaths.join(",")}`;
+          const sig = `${verified.workOrder.code}:${verified.workOrder.dimension ?? "unknown"}:${
+            verified.workOrder.invalidPaths.length > 0
+              ? verified.workOrder.invalidPaths.join(",")
+              : verified.workOrder.action.slice(0, 60)
+          }`;
           defectSignatures.push(sig);
 
           if (verified.workOrder.dimension && verified.workOrder.invalidPaths.length > 0) {
@@ -508,8 +559,11 @@ export async function runInspectLoop(params: {
           };
         }
 
+        const isNewDimension = !cards[verified.card.dimension];
         cards[verified.card.dimension] = verified.card;
-        newCardsCount += 1;
+        if (isNewDimension) {
+          newCardsCount += 1;
+        }
         observer?.onCardVerified(verified.card);
         observer?.onToolCallResult(
           tc.toolCallId,
@@ -541,8 +595,26 @@ export async function runInspectLoop(params: {
     responseMessages?: ModelMessage[]
   ): void {
     if (toolCalls.length > 0) {
+      const handledToolCallIds = new Set<string>();
       if (responseMessages && responseMessages.length > 0) {
         messages.push(...responseMessages);
+        // Avoid duplicating tool-result entries already emitted by AI SDK for invalid tool calls
+        for (const msg of responseMessages) {
+          if (msg.role === "tool" && Array.isArray(msg.content)) {
+            for (const part of msg.content) {
+              if (
+                typeof part === "object" &&
+                part !== null &&
+                "toolCallId" in part &&
+                typeof (part as { toolCallId: unknown }).toolCallId === "string"
+              ) {
+                handledToolCallIds.add(
+                  (part as { toolCallId: string }).toolCallId
+                );
+              }
+            }
+          }
+        }
       } else {
         messages.push({
           role: "assistant",
@@ -554,18 +626,24 @@ export async function runInspectLoop(params: {
           })),
         });
       }
-      messages.push({
-        role: "tool",
-        content: toolResults.map((tr) => ({
-          type: "tool-result" as const,
-          toolCallId: tr.toolCallId,
-          toolName: tr.toolName,
-          output: {
-            type: "text" as const,
-            value: toJsonToolOutput(tr.output).value,
-          },
-        })),
-      });
+
+      const pendingResults = toolResults.filter(
+        (tr) => !handledToolCallIds.has(tr.toolCallId)
+      );
+      if (pendingResults.length > 0) {
+        messages.push({
+          role: "tool",
+          content: pendingResults.map((tr) => ({
+            type: "tool-result" as const,
+            toolCallId: tr.toolCallId,
+            toolName: tr.toolName,
+            output: {
+              type: "text" as const,
+              value: toJsonToolOutput(tr.output).value,
+            },
+          })),
+        });
+      }
     } else if (responseMessages && responseMessages.length > 0) {
       messages.push(...responseMessages);
     } else if (text.trim()) {
@@ -573,13 +651,29 @@ export async function runInspectLoop(params: {
     }
   }
 
+  // Reserve 1 step for graceful synthesis so total LLM calls never exceed budget.maxSteps
+  const inspectStepCap = Math.max(1, budget.maxSteps - 1);
+
   // Main Bounded Inspect Loop
-  while (budget.stepsUsed < budget.maxSteps) {
+  while (budget.stepsUsed < inspectStepCap) {
     if (signal?.aborted) {
       throw new DOMException("Run aborted", "AbortError");
     }
 
+    if (deadlineAtMs !== null && Date.now() >= deadlineAtMs) {
+      budgetExhaustedReason = "budget_time_exhausted";
+      break;
+    }
+
     if (allDimensionsVerified(cards)) {
+      if (budgetExhaustedReason) {
+        return {
+          phase: "budget_exhausted",
+          terminationReason: budgetExhaustedReason,
+          cards,
+          budget,
+        };
+      }
       return {
         phase: "completed",
         terminationReason: "completed",
@@ -668,6 +762,14 @@ export async function runInspectLoop(params: {
     observer?.onBudgetUpdate({ ...budget });
 
     if (allDimensionsVerified(cards)) {
+      if (budgetExhaustedReason) {
+        return {
+          phase: "budget_exhausted",
+          terminationReason: budgetExhaustedReason,
+          cards,
+          budget,
+        };
+      }
       return {
         phase: "completed",
         terminationReason: "completed",
@@ -735,6 +837,7 @@ export async function runInspectLoop(params: {
     });
     const synthDuration = Math.round(performance.now() - synthStart);
 
+    budget.stepsUsed = Math.min(budget.maxSteps, budget.stepsUsed + 1);
     budget.inputTokens += synthResponse.inputTokens;
     budget.outputTokens += synthResponse.outputTokens;
     budget.estimatedCostUsd = addEstimatedCost(
@@ -743,7 +846,7 @@ export async function runInspectLoop(params: {
     );
 
     observer?.onStepMetrics({
-      step: budget.stepsUsed + 1,
+      step: budget.stepsUsed,
       phase: "synthesize",
       durationMs: synthDuration,
       inputTokens: synthResponse.inputTokens,

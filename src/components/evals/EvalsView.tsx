@@ -38,6 +38,14 @@ export function EvalsView({ report }: { report: EvalReport }) {
   const { locale, t, toggleLocale } = useLocale();
   const { summary, results } = report;
   const isLive = report.kind === "live";
+  const totalFindingsCount = results.reduce(
+    (acc, item) => acc + item.totalFindings,
+    0
+  );
+  const totalFileBackedCount = results.reduce(
+    (acc, item) => acc + item.fileBackedFindings,
+    0
+  );
 
   const [reproProviderRaw, reproModelRaw] = report.modelId.includes("/")
     ? report.modelId.split("/", 2)
@@ -168,7 +176,12 @@ export function EvalsView({ report }: { report: EvalReport }) {
               value={Math.round(summary.avgFileBackedGroundingRate * 100)}
               className="h-1.5"
             />
-            <span>{t.evalsKpiGroundingDesc}</span>
+            <span>
+              {t.evalsKpiGroundingDesc(
+                totalFileBackedCount,
+                totalFindingsCount
+              )}
+            </span>
           </CardContent>
         </Card>
 
@@ -351,8 +364,8 @@ export function EvalsView({ report }: { report: EvalReport }) {
         </CardHeader>
         <CardContent className="space-y-2 px-4 font-mono text-xs">
           <pre className="overflow-x-auto rounded-lg border border-border bg-muted/40 p-3 text-foreground">
-{`# Run a single benchmark repo (fast & low quota)
-${reproEnvVar}=... pnpm eval --provider ${reproProvider} --model ${reproModel} --only abe-dev
+{`# Run a single benchmark repo safely (merges into existing report without overwriting others)
+${reproEnvVar}=... pnpm eval --provider ${reproProvider} --model ${reproModel} --only abe-dev --merge
 
 # Run the full ${summary.totalRepos}-repo benchmark suite (omit --model to auto-select latest via models.dev)
 ${reproEnvVar}=... pnpm eval --provider ${reproProvider} --model ${reproModel}`}

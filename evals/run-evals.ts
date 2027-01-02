@@ -7,7 +7,7 @@ import {
   type ByokProvider,
 } from "@/lib/contracts";
 import { runInspectLoop } from "@/lib/agent/inspect-loop";
-import { createAiSdkStepModel } from "@/lib/agent/llm-provider";
+import { createAiSdkStepModel, redactSecrets } from "@/lib/agent/llm-provider";
 import { getModelCatalog, resolveModelId } from "@/lib/agent/model-catalog";
 import { runScanBootstrap } from "@/lib/agent/scan-bootstrap";
 import { scoreRepoRun, summarizeEvalResults } from "@/lib/evals/scorer";
@@ -164,6 +164,7 @@ async function main(): Promise<void> {
     );
   }
 
+  const secretsToRedact = [apiKey, process.env.GITHUB_READONLY_TOKEN];
   const stepModel = createAiSdkStepModel({ provider, apiKey, model }, catalog);
   const githubClient = createGitHubReadOnlyClient({
     token: process.env.GITHUB_READONLY_TOKEN,
@@ -217,7 +218,7 @@ async function main(): Promise<void> {
           budget: createInitialBudget(benchmark.budgetPreset),
           durationMs,
           timeToFirstCardMs: null,
-          errorMessage: scanRes.message,
+          errorMessage: redactSecrets(scanRes.message, secretsToRedact),
         })
       );
       continue;
@@ -267,8 +268,9 @@ async function main(): Promise<void> {
       );
     } catch (err) {
       const durationMs = performance.now() - startMs;
-      const msg = err instanceof Error ? err.message : "Unknown eval error";
-      console.log(`ERROR (${msg.slice(0, 80)})`);
+      const rawMsg = err instanceof Error ? err.message : "Unknown eval error";
+      const safeMsg = redactSecrets(rawMsg, secretsToRedact);
+      console.log(`ERROR (${safeMsg.slice(0, 80)})`);
       freshResults.set(
         benchmark.id,
         scoreRepoRun({
@@ -281,7 +283,7 @@ async function main(): Promise<void> {
           budget: scanRes.budget,
           durationMs,
           timeToFirstCardMs: firstCardMs,
-          errorMessage: msg,
+          errorMessage: safeMsg,
         })
       );
     }
@@ -309,8 +311,9 @@ async function main(): Promise<void> {
     kind: "live",
     generatedAt: new Date().toISOString(),
     modelId: stepModel.modelId,
-    notes:
-      cli.only.length > 0 && !cli.merge
+    notes: cli.merge
+      ? `Merged live eval (--only ${cli.only.join(",") || "all"}) — combines latest run with prior succeeded entries`
+      : cli.only.length > 0
         ? `Partial live eval (--only ${cli.only.join(",")})`
         : "Full 6-repo live benchmark run via pnpm eval",
     summary: summarizeEvalResults(finalResults),

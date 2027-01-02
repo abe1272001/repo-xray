@@ -657,7 +657,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
     label: "vercel/next.js",
     badge: "Budget Exhausted",
     repoUrl: "https://github.com/vercel/next.js",
-    commitSha: "9f31d0e",
+    commitSha: "0b56f76",
     budgetPreset: "quick",
     events: [
       {
@@ -696,7 +696,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
         delayMs: 320,
         event: toolResult(
           "nx-tc-1",
-          "Pinned SHA 9f31d0e · 12,480 paths indexed (LLM view capped at 2,000)",
+          "Pinned SHA 0b56f76 · 12,480 paths indexed (LLM view capped at 2,000)",
           410,
           "done"
         ),
@@ -714,7 +714,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
         event: ev({
           type: EventType.TOOL_CALL_ARGS,
           toolCallId: "nx-tc-2",
-          delta: JSON.stringify({ path: "README.md" }),
+          delta: JSON.stringify({ path: "readme.md" }),
         }),
       },
       {
@@ -765,7 +765,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
               owner: "vercel",
               name: "next.js",
               defaultBranch: "canary",
-              commitSha: "9f31d0e5678",
+              commitSha: "0b56f76373d1f59862b4a19c720fc37fe611a267",
               htmlUrl: "https://github.com/vercel/next.js",
               description: "The React Framework",
               primaryLanguage: "TypeScript",
@@ -848,6 +848,30 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
         event: toolResult("nx-tc-5", "3,400 chars · Turborepo graph", 195, "done"),
       },
       {
+        delayMs: 120,
+        event: ev({
+          type: EventType.TOOL_CALL_START,
+          toolCallId: "nx-tc-5b",
+          toolCallName: "readFile",
+        }),
+      },
+      {
+        delayMs: 60,
+        event: ev({
+          type: EventType.TOOL_CALL_ARGS,
+          toolCallId: "nx-tc-5b",
+          delta: JSON.stringify({ path: "Cargo.toml" }),
+        }),
+      },
+      {
+        delayMs: 60,
+        event: ev({ type: EventType.TOOL_CALL_END, toolCallId: "nx-tc-5b" }),
+      },
+      {
+        delayMs: 150,
+        event: toolResult("nx-tc-5b", "6,820 chars · Rust/SWC workspace", 155, "done"),
+      },
+      {
         delayMs: 180,
         event: ev({
           type: EventType.STATE_DELTA,
@@ -859,7 +883,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
                 preset: "quick",
                 filesRead: 5,
                 maxFiles: 8,
-                charsRead: 46120,
+                charsRead: 31680,
                 maxCharsTotal: 80000,
                 maxCharsPerFile: 16000,
                 stepsUsed: 2,
@@ -890,13 +914,19 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
                         path: "pnpm-workspace.yaml",
                         verifiedBy: "readFile",
                         githubUrl:
-                          "https://github.com/vercel/next.js/blob/9f31d0e5678/pnpm-workspace.yaml",
+                          "https://github.com/vercel/next.js/blob/0b56f76373d1f59862b4a19c720fc37fe611a267/pnpm-workspace.yaml",
                       },
                       {
                         path: "turbo.json",
                         verifiedBy: "readFile",
                         githubUrl:
-                          "https://github.com/vercel/next.js/blob/9f31d0e5678/turbo.json",
+                          "https://github.com/vercel/next.js/blob/0b56f76373d1f59862b4a19c720fc37fe611a267/turbo.json",
+                      },
+                      {
+                        path: "Cargo.toml",
+                        verifiedBy: "readFile",
+                        githubUrl:
+                          "https://github.com/vercel/next.js/blob/0b56f76373d1f59862b4a19c720fc37fe611a267/Cargo.toml",
                       },
                     ],
                   },
@@ -909,9 +939,57 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
           ],
         }),
       },
-      // Hit 8/8 file ceiling and block file #9
+      // Read files #6, #7, #8 to reach 8/8 ceiling honestly, then block file #9
       {
-        delayMs: 220,
+        delayMs: 140,
+        event: ev({
+          type: EventType.TOOL_CALL_START,
+          toolCallId: "nx-tc-6a",
+          toolCallName: "readFile",
+        }),
+      },
+      {
+        delayMs: 60,
+        event: ev({
+          type: EventType.TOOL_CALL_ARGS,
+          toolCallId: "nx-tc-6a",
+          delta: JSON.stringify({ path: "tsconfig.json" }),
+        }),
+      },
+      {
+        delayMs: 60,
+        event: ev({ type: EventType.TOOL_CALL_END, toolCallId: "nx-tc-6a" }),
+      },
+      {
+        delayMs: 150,
+        event: toolResult("nx-tc-6a", "2,410 chars · File 6/8", 150, "done"),
+      },
+      {
+        delayMs: 140,
+        event: ev({
+          type: EventType.TOOL_CALL_START,
+          toolCallId: "nx-tc-6b",
+          toolCallName: "readFile",
+        }),
+      },
+      {
+        delayMs: 60,
+        event: ev({
+          type: EventType.TOOL_CALL_ARGS,
+          toolCallId: "nx-tc-6b",
+          delta: JSON.stringify({ path: ".oxlintrc.jsonc" }),
+        }),
+      },
+      {
+        delayMs: 60,
+        event: ev({ type: EventType.TOOL_CALL_END, toolCallId: "nx-tc-6b" }),
+      },
+      {
+        delayMs: 150,
+        event: toolResult("nx-tc-6b", "4,130 chars · File 7/8", 145, "done"),
+      },
+      {
+        delayMs: 180,
         event: ev({
           type: EventType.TOOL_CALL_START,
           toolCallId: "nx-tc-6",
@@ -923,7 +1001,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
         event: ev({
           type: EventType.TOOL_CALL_ARGS,
           toolCallId: "nx-tc-6",
-          delta: JSON.stringify({ path: "CONTRIBUTING.md" }),
+          delta: JSON.stringify({ path: "contributing.md" }),
         }),
       },
       {
@@ -1032,7 +1110,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
                         path: "package.json",
                         verifiedBy: "readFile",
                         githubUrl:
-                          "https://github.com/vercel/next.js/blob/9f31d0e5678/package.json",
+                          "https://github.com/vercel/next.js/blob/0b56f76373d1f59862b4a19c720fc37fe611a267/package.json",
                       },
                     ],
                   },
@@ -1049,7 +1127,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
                 status: "partial",
                 severity: "healthy",
                 headline:
-                  "Comprehensive README and contributor guide present at repo root.",
+                  "Comprehensive readme and contributor guide present at repo root.",
                 findings: [
                   {
                     claim:
@@ -1057,16 +1135,16 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
                     confidence: "verified",
                     evidence: [
                       {
-                        path: "README.md",
+                        path: "readme.md",
                         verifiedBy: "readFile",
                         githubUrl:
-                          "https://github.com/vercel/next.js/blob/9f31d0e5678/README.md",
+                          "https://github.com/vercel/next.js/blob/0b56f76373d1f59862b4a19c720fc37fe611a267/readme.md",
                       },
                       {
-                        path: "CONTRIBUTING.md",
+                        path: "contributing.md",
                         verifiedBy: "readFile",
                         githubUrl:
-                          "https://github.com/vercel/next.js/blob/9f31d0e5678/CONTRIBUTING.md",
+                          "https://github.com/vercel/next.js/blob/0b56f76373d1f59862b4a19c720fc37fe611a267/contributing.md",
                       },
                     ],
                   },
@@ -1094,7 +1172,7 @@ export const PRESET_REPLAYS: readonly PresetReplayFixture[] = [
                         path: ".github/workflows/build_and_test.yml",
                         verifiedBy: "tree",
                         githubUrl:
-                          "https://github.com/vercel/next.js/blob/9f31d0e5678/.github/workflows/build_and_test.yml",
+                          "https://github.com/vercel/next.js/blob/0b56f76373d1f59862b4a19c720fc37fe611a267/.github/workflows/build_and_test.yml",
                       },
                     ],
                   },

@@ -476,4 +476,244 @@ describe("runInspectLoop", () => {
     expect(seenMessagesByStep).toHaveLength(2);
     expect(seenMessagesByStep[1]).toContainEqual(signedAssistantMsg);
   });
+
+  it("atomically caps concurrent readFile calls so charsRead never exceeds maxCharsTotal", async () => {
+    const mockClient = makeMockGitHubClient({
+      "astro.config.mjs": "A".repeat(16_000),
+      "tsconfig.json": "B".repeat(16_000),
+      "src/content/config.ts": "C".repeat(16_000),
+    });
+
+    const model = makeScriptedModel([
+      // Request 3 x 16k files simultaneously when only 20k chars remain (60k/80k used)
+      () => ({
+        modelId: "mock/test-model",
+        text: "",
+        inputTokens: 400,
+        outputTokens: 100,
+        estimatedCostUsd: 0.001,
+        toolCalls: [
+          { toolCallId: "c1", toolName: "readFile", input: { path: "astro.config.mjs" } },
+          { toolCallId: "c2", toolName: "readFile", input: { path: "tsconfig.json" } },
+          { toolCallId: "c3", toolName: "readFile", input: { path: "src/content/config.ts" } },
+        ],
+      }),
+      // Synthesis turn
+      () => ({
+        modelId: "mock/test-model",
+        text: "",
+        inputTokens: 300,
+        outputTokens: 80,
+        estimatedCostUsd: 0.001,
+        toolCalls: [],
+      }),
+    ]);
+
+    // Override readFile to honor maxChars just like the real client
+    const cappedClient: GitHubReadOnlyClient = {
+      ...mockClient,
+      async readFile(params) {
+        const base = await mockClient.readFile(params);
+        if (!base.ok) return base;
+        const cap = params.maxChars ?? 16_000;
+        const raw = base.data.rawContent.slice(0, cap);
+        return {
+          ok: true,
+          data: {
+            ...base.data,
+            rawContent: raw,
+            returnedChars: raw.length,
+            truncated: base.data.originalChars > cap,
+          },
+        };
+      },
+    };
+
+    const budget = {
+      ...createInitialBudget("quick"),
+      filesRead: 2,
+      charsRead: 60_000,
+      maxCharsTotal: 80_000,
+    };
+
+    const result = await runInspectLoop({
+      repo: sampleRepo,
+      tree: makeTree(),
+      seedFiles: [],
+      readFiles: new Set(["README.md", "package.json"]),
+      initialBudget: budget,
+      githubClient: cappedClient,
+      model,
+    });
+
+    expect(result.budget.charsRead).toBeLessThanOrEqual(80_000);
+    expect(result.budget.stepsUsed).toBeLessThanOrEqual(budget.maxSteps);
+    expect(result.phase).toBe("budget_exhausted");
+    expect(result.terminationReason).toBe("budget_chars_exhausted");
+  });
+
+  it("does not duplicate tool-result messages already included in responseMessages", async () => {
+    const capturedMessages: unknown[][] = [];
+    const model: InspectStepModel = {
+      modelId: "anthropic/claude-sonnet-5-6",
+      async invokeStep({ messages }) {
+        capturedMessages.push([...messages]);
+        if (capturedMessages.length === 1) {
+          return {
+            modelId: "anthropic/claude-sonnet-5-6",
+            text: "",
+            inputTokens: 300,
+            outputTokens: 60,
+            estimatedCostUsd: 0.001,
+            responseMessages: [
+              {
+                role: "assistant",
+                content: [
+                  {
+                    type: "tool-call",
+                    toolCallId: "dup-1",
+                    toolName: "submitAuditCard",
+                    input: { invalid: true },
+                  },
+                ],
+              },
+              {
+                role: "tool",
+                content: [
+                  {
+                    type: "tool-result",
+                    toolCallId: "dup-1",
+                    toolName: "submitAuditCard",
+                    output: { type: "text", value: "SDK invalid tool error" },
+                  },
+                ],
+              },
+            ],
+            toolCalls: [
+              {
+                toolCallId: "dup-1",
+                toolName: "submitAuditCard",
+                input: { invalid: true },
+              },
+            ],
+          };
+        }
+        return {
+          modelId: "anthropic/claude-sonnet-5-6",
+          text: "",
+          inputTokens: 300,
+          outputTokens: 60,
+          estimatedCostUsd: 0.001,
+          toolCalls: [
+            "architecture",
+            "dependencies",
+            "docs_config",
+            "testing_ci",
+          ].map((dim, i) => ({
+            toolCallId: `ok-${i}`,
+            toolName: "submitAuditCard" as const,
+            input: {
+              dimension: dim,
+              title: dim,
+              severity: "healthy",
+              headline: `Ok ${dim}`,
+              findings: [{ claim: `Backed ${dim}`, evidence: [{ path: "README.md" }] }],
+            },
+          })),
+        };
+      },
+    };
+
+    const result = await runInspectLoop({
+      repo: sampleRepo,
+      tree: makeTree(),
+      seedFiles: [],
+      readFiles: new Set(["README.md"]),
+      initialBudget: { ...createInitialBudget("standard"), filesRead: 1 },
+      githubClient: makeMockGitHubClient(),
+      model,
+    });
+
+    expect(result.phase).toBe("completed");
+    const step2Msgs = capturedMessages[1] as Array<{
+      role: string;
+      content: unknown;
+    }>;
+    const dupToolResults = step2Msgs.filter(
+      (m) =>
+        m.role === "tool" &&
+        Array.isArray(m.content) &&
+        m.content.some(
+          (p) =>
+            typeof p === "object" &&
+            p !== null &&
+            (p as { toolCallId?: string }).toolCallId === "dup-1"
+        )
+    );
+    expect(dupToolResults).toHaveLength(1);
+  });
+
+  it("triggers graceful synthesis when wall-clock deadlineMs expires and counts synthesis in stepsUsed", async () => {
+    let enteredSynth = false;
+    const model = makeScriptedModel([
+      // Step 1 delays 25ms, surpassing deadlineMs: 10
+      () => ({
+        modelId: "mock/test-model",
+        text: "",
+        inputTokens: 200,
+        outputTokens: 50,
+        estimatedCostUsd: 0.001,
+        toolCalls: [
+          { toolCallId: "t1", toolName: "readFile", input: { path: "astro.config.mjs" } },
+        ],
+      }),
+      ({ allowReadTools }) => {
+        expect(allowReadTools).toBe(false);
+        return {
+          modelId: "mock/test-model",
+          text: "",
+          inputTokens: 200,
+          outputTokens: 50,
+          estimatedCostUsd: 0.001,
+          toolCalls: [],
+        };
+      },
+    ]);
+
+    const slowClient: GitHubReadOnlyClient = {
+      ...makeMockGitHubClient(),
+      async readFile(params) {
+        await new Promise((r) => setTimeout(r, 25));
+        return makeMockGitHubClient().readFile(params);
+      },
+    };
+
+    const result = await runInspectLoop({
+      repo: sampleRepo,
+      tree: makeTree(),
+      seedFiles: [],
+      readFiles: new Set(["README.md"]),
+      initialBudget: { ...createInitialBudget("quick"), maxSteps: 4, filesRead: 1 },
+      githubClient: slowClient,
+      model,
+      deadlineMs: 10,
+      observer: {
+        onToolCallStart: vi.fn(),
+        onToolCallResult: vi.fn(),
+        onStepMetrics: vi.fn(),
+        onVerifierReject: vi.fn(),
+        onCardVerified: vi.fn(),
+        onBudgetUpdate: vi.fn(),
+        onEnterSynthesize: () => {
+          enteredSynth = true;
+        },
+      },
+    });
+
+    expect(enteredSynth).toBe(true);
+    expect(result.phase).toBe("budget_exhausted");
+    expect(result.terminationReason).toBe("budget_time_exhausted");
+    expect(result.budget.stepsUsed).toBe(2);
+    expect(result.budget.stepsUsed).toBeLessThanOrEqual(4);
+  });
 });

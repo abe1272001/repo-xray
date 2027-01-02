@@ -328,6 +328,7 @@ export class RepoInspectorAgent extends AbstractAgent {
           githubClient,
           model: stepModel,
           locale: parsedProps.data.locale,
+          deadlineMs: 45_000,
           signal: abortController.signal,
           observer: {
             onToolCallStart: emitToolLifecycle,

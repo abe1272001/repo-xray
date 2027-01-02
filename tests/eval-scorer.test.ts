@@ -132,4 +132,22 @@ describe("eval scorer", () => {
     expect(summary.totalEstimatedCostUsd).toBeNull();
     expect(summary.avgTimeToFirstCardMs).toBeNull();
   });
+
+  it("scores zero-citation runs as 0 (not 100%) on zeroHallucinatedPathRate", () => {
+    const emptyScored = scoreRepoRun({
+      benchmark: sampleBenchmark,
+      commitSha: "abc1234",
+      authoritativePaths: new Set(["README.md"]),
+      phase: "error",
+      terminationReason: "error",
+      cards: {},
+      budget: createInitialBudget("quick"),
+      durationMs: 500,
+      timeToFirstCardMs: null,
+      errorMessage: "Provider timeout",
+    });
+
+    expect(emptyScored.zeroHallucinatedPathRate).toBe(0);
+    expect(summarizeEvalResults([emptyScored]).zeroHallucinatedPathRate).toBe(0);
+  });
 });

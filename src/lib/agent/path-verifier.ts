@@ -13,6 +13,8 @@ export interface PathVerificationContext {
   authoritativePaths: ReadonlySet<string>;
   readFiles: ReadonlySet<string>;
   workflowPaths?: ReadonlySet<string>;
+  /** Number of lines actually read per file (used to validate/clamp line citations). */
+  fileLineCounts?: ReadonlyMap<string, number>;
 }
 
 export interface VerifierWorkOrder {
@@ -64,13 +66,39 @@ function resolveProvenance(
   if (ctx.readFiles.has(normalizedPath)) {
     return "readFile";
   }
-  if (
-    ctx.workflowPaths?.has(normalizedPath) ||
-    normalizedPath.startsWith(".github/workflows/")
-  ) {
+  if (ctx.workflowPaths?.has(normalizedPath)) {
     return "workflow";
   }
   return "tree";
+}
+
+function sanitizeLineRange(
+  normalizedPath: string,
+  lineStart: number | undefined,
+  lineEnd: number | undefined,
+  ctx: PathVerificationContext
+): { lineStart?: number; lineEnd?: number } {
+  // Never emit line anchors for files whose contents were never read
+  if (!ctx.readFiles.has(normalizedPath) || lineStart === undefined) {
+    return {};
+  }
+  const maxLines = ctx.fileLineCounts?.get(normalizedPath);
+  if (maxLines !== undefined && lineStart > maxLines) {
+    return {};
+  }
+  let safeEnd = lineEnd;
+  if (safeEnd !== undefined) {
+    if (maxLines !== undefined && safeEnd > maxLines) {
+      safeEnd = maxLines;
+    }
+    if (safeEnd < lineStart) {
+      safeEnd = undefined;
+    }
+  }
+  return {
+    lineStart,
+    ...(safeEnd !== undefined ? { lineEnd: safeEnd } : {}),
+  };
 }
 
 export function verifyAuditCardDraft(
@@ -104,23 +132,39 @@ export function verifyAuditCardDraft(
         continue;
       }
 
+      const verifiedBy = resolveProvenance(normalized, ctx);
+      const safeLines = sanitizeLineRange(
+        normalized,
+        ev.lineStart,
+        ev.lineEnd,
+        ctx
+      );
+
       verifiedEvidence.push({
         path: normalized,
-        ...(ev.lineStart !== undefined ? { lineStart: ev.lineStart } : {}),
-        ...(ev.lineEnd !== undefined ? { lineEnd: ev.lineEnd } : {}),
+        ...(safeLines.lineStart !== undefined
+          ? { lineStart: safeLines.lineStart }
+          : {}),
+        ...(safeLines.lineEnd !== undefined
+          ? { lineEnd: safeLines.lineEnd }
+          : {}),
         githubUrl: buildGitHubBlobUrl(
           ctx.repo,
           normalized,
-          ev.lineStart,
-          ev.lineEnd
+          safeLines.lineStart,
+          safeLines.lineEnd
         ),
-        verifiedBy: resolveProvenance(normalized, ctx),
+        verifiedBy,
       });
     }
 
+    const hasBackedEvidence = verifiedEvidence.some(
+      (ev) => ev.verifiedBy === "readFile" || ev.verifiedBy === "workflow"
+    );
+
     return {
       claim: finding.claim,
-      confidence: finding.confidence,
+      confidence: hasBackedEvidence ? ("verified" as const) : ("inferred" as const),
       evidence: verifiedEvidence,
     };
   });
@@ -138,12 +182,20 @@ export function verifyAuditCardDraft(
     };
   }
 
+  const hasAnyVerifiedFinding = verifiedFindings.some(
+    (f) => f.confidence === "verified"
+  );
+  const derivedStatus =
+    draft.status === "partial" || !hasAnyVerifiedFinding
+      ? ("partial" as const)
+      : ("verified" as const);
+
   return {
     ok: true,
     card: {
       dimension: draft.dimension,
       title: draft.title,
-      status: draft.status,
+      status: derivedStatus,
       severity: draft.severity,
       headline: draft.headline,
       findings: verifiedFindings,

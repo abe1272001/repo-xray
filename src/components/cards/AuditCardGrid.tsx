@@ -114,11 +114,7 @@ export function AuditCardGrid({ inspector, isRunning }: AuditCardGridProps) {
 
           <div className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
             <ShieldCheck className="size-3.5 text-emerald-500" />
-            <span>
-              {t.zeroHallucinatedPathsLabel}: {totalVerifiedPaths} /{" "}
-              {totalVerifiedPaths}
-              {totalVerifiedPaths > 0 ? " (100%)" : ""}
-            </span>
+            <span>{t.verifiedCitationsLabel(totalVerifiedPaths)}</span>
           </div>
         </CardContent>
       </Card>

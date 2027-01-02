@@ -80,7 +80,7 @@ export function scoreRepoRun(input: ScoreRepoRunInput): EvalRepoResult {
   }
 
   const zeroHallucinatedPathRate =
-    totalCitations === 0 ? 1 : validCitations / totalCitations;
+    totalCitations === 0 ? 0 : validCitations / totalCitations;
   const fileBackedGroundingRate =
     totalFindings === 0 ? 0 : fileBackedFindings / totalFindings;
 
@@ -131,7 +131,7 @@ export function summarizeEvalResults(results: EvalRepoResult[]): EvalSummary {
     return {
       totalRepos: 0,
       passedExpectedPhaseCount: 0,
-      zeroHallucinatedPathRate: 1,
+      zeroHallucinatedPathRate: 0,
       avgFileBackedGroundingRate: 0,
       budgetComplianceRate: 1,
       totalVerifierRejections: 0,
@@ -186,7 +186,7 @@ export function summarizeEvalResults(results: EvalRepoResult[]): EvalSummary {
     totalRepos,
     passedExpectedPhaseCount,
     zeroHallucinatedPathRate:
-      totalCitations === 0 ? 1 : validCitations / totalCitations,
+      totalCitations === 0 ? 0 : validCitations / totalCitations,
     avgFileBackedGroundingRate: groundingSum / totalRepos,
     budgetComplianceRate: compliantCount / totalRepos,
     totalVerifierRejections,

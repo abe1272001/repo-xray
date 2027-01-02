@@ -3,9 +3,11 @@ import { normalizeRepoPath } from "@/lib/agent/path-verifier";
 
 export type GitHubToolErrorCode =
   | "REPO_NOT_FOUND"
+  | "PRIVATE_REPO_FORBIDDEN"
   | "RATE_LIMITED"
   | "PATH_NOT_IN_TREE"
   | "BINARY_OR_LOCKFILE"
+  | "FILE_TOO_LARGE"
   | "BUDGET_EXCEEDED"
   | "UPSTREAM_ERROR";
 
@@ -163,9 +165,14 @@ export function frameUntrustedRepoFile(
   truncated: boolean
 ): string {
   const safePath = normalizedPath.replace(/"/g, "'");
+  // Prevent untrusted file contents from prematurely closing the boundary tag
+  const escapedContent = content.replace(
+    /<\/\s*untrusted_repo_file/gi,
+    "<\\/untrusted_repo_file"
+  );
   return [
     `<untrusted_repo_file path="${safePath}" truncated="${truncated}">`,
-    content,
+    escapedContent,
     "</untrusted_repo_file>",
   ].join("\n");
 }
@@ -271,10 +278,18 @@ export class BoundedCache<K, V> {
 const MAX_TREE_CACHE_ENTRIES = 50;
 const MAX_FILE_CACHE_ENTRIES = 500;
 
+interface CachedFileEntry {
+  /** Content already capped at MAX_CHARS_PER_FILE to keep process memory bounded. */
+  content: string;
+  originalChars: number;
+}
+
 const treeCache = new BoundedCache<string, RepoTreeResult>(
   MAX_TREE_CACHE_ENTRIES
 );
-const fileCache = new BoundedCache<string, string>(MAX_FILE_CACHE_ENTRIES);
+const fileCache = new BoundedCache<string, CachedFileEntry>(
+  MAX_FILE_CACHE_ENTRIES
+);
 
 export function clearGitHubClientCaches(): void {
   treeCache.clear();
@@ -337,6 +352,8 @@ export function createGitHubReadOnlyClient(
         html_url: string;
         description: string | null;
         language: string | null;
+        private?: boolean;
+        visibility?: string;
       }>(
         `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
         `${owner}/${repo}`,
@@ -345,6 +362,18 @@ export function createGitHubReadOnlyClient(
 
       if (!repoRes.ok) {
         return repoRes;
+      }
+
+      if (
+        repoRes.data.private === true ||
+        (repoRes.data.visibility && repoRes.data.visibility !== "public")
+      ) {
+        return {
+          ok: false,
+          code: "PRIVATE_REPO_FORBIDDEN",
+          message: "Only public GitHub repositories are supported.",
+          retryable: false,
+        };
       }
 
       const defaultBranch = repoRes.data.default_branch;
@@ -457,14 +486,15 @@ export function createGitHubReadOnlyClient(
       }
 
       const safeCap = Math.min(Math.max(1, maxChars), MAX_CHARS_PER_FILE);
-      const cacheKey = `${owner}/${repo}@${commitSha}:${normalized}`;
-      let decoded = fileCache.get(cacheKey);
+      const cacheKey = `public:${owner}/${repo}@${commitSha}:${normalized}`;
+      let cachedEntry = fileCache.get(cacheKey);
       let fromCache = true;
 
-      if (decoded === undefined) {
+      if (cachedEntry === undefined) {
         fromCache = false;
         const res = await requestJson<{
           type?: string;
+          size?: number;
           encoding?: string;
           content?: string;
         }>(
@@ -486,6 +516,18 @@ export function createGitHubReadOnlyClient(
           };
         }
 
+        if (
+          (res.data.size ?? 0) > 1_000_000 &&
+          res.data.content.trim().length === 0
+        ) {
+          return {
+            ok: false,
+            code: "FILE_TOO_LARGE",
+            message: `Skipped "${normalized}": exceeds GitHub Contents API 1MB inline limit.`,
+            retryable: false,
+          };
+        }
+
         const rawBuf =
           res.data.encoding === "base64"
             ? Buffer.from(res.data.content.replace(/\n/g, ""), "base64")
@@ -500,13 +542,23 @@ export function createGitHubReadOnlyClient(
           };
         }
 
-        decoded = rawBuf.toString("utf8");
-        fileCache.set(cacheKey, decoded);
+        const decoded = rawBuf.toString("utf8");
+        cachedEntry = {
+          content:
+            decoded.length > MAX_CHARS_PER_FILE
+              ? decoded.slice(0, MAX_CHARS_PER_FILE)
+              : decoded,
+          originalChars: decoded.length,
+        };
+        fileCache.set(cacheKey, cachedEntry);
       }
 
-      const originalChars = decoded.length;
+      const originalChars = cachedEntry.originalChars;
       const truncated = originalChars > safeCap;
-      const rawContent = truncated ? decoded.slice(0, safeCap) : decoded;
+      const rawContent =
+        cachedEntry.content.length > safeCap
+          ? cachedEntry.content.slice(0, safeCap)
+          : cachedEntry.content;
 
       return {
         ok: true,

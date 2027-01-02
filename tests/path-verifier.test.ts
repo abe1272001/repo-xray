@@ -127,4 +127,75 @@ describe("verifyAuditCardDraft", () => {
     if (result.ok) return;
     expect(result.workOrder.code).toBe("INVALID_CARD_SCHEMA");
   });
+
+  it("does not inflate workflow provenance from path prefix alone and downgrades tree-only cards to partial", () => {
+    const ctxWithoutWorkflowCall: PathVerificationContext = {
+      repo: baseCtx.repo,
+      authoritativePaths: baseCtx.authoritativePaths,
+      readFiles: new Set(["README.md"]),
+      workflowPaths: new Set(), // listWorkflows was NOT called
+    };
+
+    const result = verifyAuditCardDraft(
+      {
+        dimension: "testing_ci",
+        title: "Testing & CI",
+        status: "verified",
+        severity: "watch",
+        headline: "Workflow seen in tree only.",
+        findings: [
+          {
+            claim: "Deploy workflow exists.",
+            confidence: "verified",
+            evidence: [
+              { path: ".github/workflows/deploy.yml", lineStart: 1, lineEnd: 50 },
+            ],
+          },
+        ],
+      },
+      ctxWithoutWorkflowCall
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.card.status).toBe("partial");
+    expect(result.card.findings[0].confidence).toBe("inferred");
+    expect(result.card.findings[0].evidence[0].verifiedBy).toBe("tree");
+    // Unread files must never emit fabricated line anchors
+    expect("lineStart" in result.card.findings[0].evidence[0]).toBe(false);
+    expect(result.card.findings[0].evidence[0].githubUrl).not.toContain("#L");
+  });
+
+  it("clamps or strips out-of-range line citations against actual read file line counts", () => {
+    const ctxWithLines: PathVerificationContext = {
+      ...baseCtx,
+      fileLineCounts: new Map([["src/content/config.ts", 25]]),
+    };
+
+    const result = verifyAuditCardDraft(
+      {
+        dimension: "architecture",
+        title: "Architecture",
+        severity: "healthy",
+        headline: "Checked lines.",
+        findings: [
+          {
+            claim: "Clamped end line.",
+            evidence: [{ path: "src/content/config.ts", lineStart: 10, lineEnd: 999 }],
+          },
+          {
+            claim: "Start line completely out of range.",
+            evidence: [{ path: "src/content/config.ts", lineStart: 500, lineEnd: 600 }],
+          },
+        ],
+      },
+      ctxWithLines
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.card.findings[0].evidence[0].lineStart).toBe(10);
+    expect(result.card.findings[0].evidence[0].lineEnd).toBe(25);
+    expect("lineStart" in result.card.findings[1].evidence[0]).toBe(false);
+  });
 });
